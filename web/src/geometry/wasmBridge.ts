@@ -20,8 +20,19 @@ type WasmExports = {
 type WasmLoader = () => Promise<WasmExports>;
 
 let cachedModule: Promise<WasmExports | null> | null = null;
+
+function resolveWasmModulePath(): string {
+  const baseHref =
+    typeof document !== "undefined"
+      ? document.baseURI
+      : typeof location !== "undefined"
+        ? location.href
+        : import.meta.url;
+  return new URL("pkg/geom_core.js", baseHref).toString();
+}
+
 const defaultWasmLoader: WasmLoader = async () => {
-  const wasmModulePath = "/pkg/geom_core.js";
+  const wasmModulePath = resolveWasmModulePath();
   return (await import(/* @vite-ignore */ wasmModulePath)) as WasmExports;
 };
 let wasmLoader: WasmLoader = defaultWasmLoader;

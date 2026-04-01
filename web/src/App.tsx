@@ -1,4 +1,4 @@
-import { type MouseEvent, useMemo, useState } from "react";
+import { type MouseEvent, useEffect, useMemo, useState } from "react";
 import { appendCutStep, appendFoldStep, createEmptyScenario, removeStep } from "./domain/commands";
 import type {
   CutStep,
@@ -17,7 +17,8 @@ import {
   freehandToPolygon,
   rectToPolygon,
 } from "./geometry/normalize";
-import { polygonsToSvgPaths } from "./render/svgPath";
+import { detectLocale, t, type Locale } from "./i18n";
+import { combinePolygonsToSvgPath, polygonsToSvgPaths } from "./render/svgPath";
 
 const DEMO_FOLD: FoldStep = {
   type: "fold",
@@ -40,6 +41,7 @@ type InteractionMode =
   | "drawPolygonCut";
 
 export default function App(): JSX.Element {
+  const [locale, setLocale] = useState<Locale>(() => detectLocale());
   const [paperForm, setPaperForm] = useState({
     width: 300,
     height: 300,
@@ -96,6 +98,7 @@ export default function App(): JSX.Element {
   const [freehandPoints, setFreehandPoints] = useState<Point[]>([]);
   const [isFreehandDrawing, setIsFreehandDrawing] = useState(false);
   const [polygonPoints, setPolygonPoints] = useState<Point[]>([]);
+  const [isReplaying, setIsReplaying] = useState(false);
   const scenario = historyState.snapshots[historyState.cursor];
   const canUndo = historyState.cursor > 0;
   const canRedo = historyState.cursor < historyState.snapshots.length - 1;
@@ -104,10 +107,40 @@ export default function App(): JSX.Element {
     () => polygonsToSvgPaths([rectToPolygon(0, 0, scenario.paper.width, scenario.paper.height)]),
     [scenario.paper.height, scenario.paper.width],
   );
-  const resultPaths = useMemo(
-    () => (result ? polygonsToSvgPaths(result.unfolded_result) : []),
+  const resultPathCombined = useMemo(
+    () => (result ? combinePolygonsToSvgPath(result.unfolded_result) : ""),
     [result],
   );
+  const foldedPaths = useMemo(
+    () => (result ? polygonsToSvgPaths(result.folded_silhouette) : []),
+    [result],
+  );
+  const cutOverlayPaths = useMemo(
+    () =>
+      polygonsToSvgPaths(scenario.steps.flatMap((step) => (step.type === "cut" ? step.paths : []))),
+    [scenario.steps],
+  );
+  const foldHistory = useMemo(
+    () => scenario.steps.filter((step): step is FoldStep => step.type === "fold"),
+    [scenario.steps],
+  );
+  const tt = (key: string, vars?: Record<string, string | number>): string => t(locale, key, vars);
+  const modeInstructionKey = (() => {
+    switch (mode) {
+      case "pickFoldP1":
+        return "app.instructionsPickFoldP1";
+      case "pickFoldP2":
+        return "app.instructionsPickFoldP2";
+      case "drawRectCut":
+        return "app.instructionsDrawRectCut";
+      case "drawFreehandCut":
+        return "app.instructionsDrawFreehandCut";
+      case "drawPolygonCut":
+        return "app.instructionsDrawPolygonCut";
+      default:
+        return "app.instructionsIdle";
+    }
+  })();
   const dragRect = useMemo(() => {
     if (!dragStart || !dragCurrent) {
       return null;
@@ -120,15 +153,22 @@ export default function App(): JSX.Element {
   }, [dragCurrent, dragStart]);
 
   async function handleReplay(): Promise<void> {
+    setIsReplaying(true);
     setError("");
     try {
       const next = await replayScenario(scenario);
       setResult(next);
     } catch (err) {
       setResult(null);
-      setError(err instanceof Error ? err.message : "Unknown replay error");
+      setError(err instanceof Error ? err.message : tt("error.unknownReplay"));
+    } finally {
+      setIsReplaying(false);
     }
   }
+
+  useEffect(() => {
+    void handleReplay();
+  }, [scenario]);
 
   function handleAddFold(): void {
     pushScenario(appendFoldStep(scenario, DEMO_FOLD));
@@ -136,7 +176,7 @@ export default function App(): JSX.Element {
 
   function handleAddFoldFromForm(): void {
     if (foldForm.p1x === foldForm.p2x && foldForm.p1y === foldForm.p2y) {
-      setError("Fold line points must not be identical");
+      setError(tt("error.foldLineIdentical"));
       return;
     }
     setError("");
@@ -159,7 +199,7 @@ export default function App(): JSX.Element {
 
   function handleAddRectCutFromForm(): void {
     if (rectCutForm.w <= 0 || rectCutForm.h <= 0) {
-      setError("Cut rectangle width and height must be positive");
+      setError(tt("error.cutRectPositive"));
       return;
     }
     setError("");
@@ -173,11 +213,11 @@ export default function App(): JSX.Element {
 
   function handleAddCircleCutFromForm(): void {
     if (circleCutForm.r <= 0) {
-      setError("Cut circle radius must be positive");
+      setError(tt("error.cutCircleRadiusPositive"));
       return;
     }
     if (circleCutForm.segments < 3) {
-      setError("Cut circle segments must be >= 3");
+      setError(tt("error.cutCircleSegments"));
       return;
     }
     setError("");
@@ -229,7 +269,7 @@ export default function App(): JSX.Element {
 
   function commitFreehandCut(): void {
     if (freehandPoints.length < 3) {
-      setError("Freehand cut requires at least 3 points");
+      setError(tt("error.freehandNeed3"));
       return;
     }
     try {
@@ -245,7 +285,7 @@ export default function App(): JSX.Element {
       setIsFreehandDrawing(false);
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid freehand path");
+      setError(err instanceof Error ? err.message : tt("error.freehandInvalid"));
     }
   }
 
@@ -256,7 +296,7 @@ export default function App(): JSX.Element {
 
   function commitPolygonCut(): void {
     if (polygonPoints.length < 3) {
-      setError("Polygon cut requires at least 3 points");
+      setError(tt("error.polygonNeed3"));
       return;
     }
     try {
@@ -271,7 +311,7 @@ export default function App(): JSX.Element {
       setPolygonPoints([]);
       setError("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Invalid polygon path");
+      setError(err instanceof Error ? err.message : tt("error.polygonInvalid"));
     }
   }
 
@@ -336,6 +376,23 @@ export default function App(): JSX.Element {
     }
     if (mode === "pickFoldP2") {
       setFoldForm((prev) => ({ ...prev, p2x: point.x, p2y: point.y }));
+      if (foldForm.p1x === point.x && foldForm.p1y === point.y) {
+        setError(tt("error.foldLineIdentical"));
+        setMode("idle");
+        return;
+      }
+      setError("");
+      pushScenario(
+        appendFoldStep(scenario, {
+          type: "fold",
+          line: {
+            p1: { x: foldForm.p1x, y: foldForm.p1y },
+            p2: { x: point.x, y: point.y },
+          },
+          side: foldForm.side,
+          kind: foldForm.kind,
+        }),
+      );
       setMode("idle");
     }
   }
@@ -390,13 +447,19 @@ export default function App(): JSX.Element {
       setDragCurrent(null);
 
       if (w === 0 || h === 0) {
-        setError("Drag rectangle needs non-zero width and height");
+        setError(tt("error.dragRectNonZero"));
         return;
       }
 
       setRectCutForm({ x, y, w, h });
-      setMode("idle");
       setError("");
+      pushScenario(
+        appendCutStep(scenario, {
+          type: "cut",
+          paths: [rectToPolygon(x, y, w, h)],
+        }),
+      );
+      setMode("idle");
       return;
     }
     if (mode !== "drawFreehandCut" || !isFreehandDrawing) {
@@ -424,7 +487,7 @@ export default function App(): JSX.Element {
 
   function handleSetPaperSize(): void {
     if (paperForm.width <= 0 || paperForm.height <= 0) {
-      setError("Paper width and height must be positive");
+      setError(tt("error.paperPositive"));
       return;
     }
     setHistoryState({
@@ -458,38 +521,70 @@ export default function App(): JSX.Element {
   return (
     <main className="layout">
       <section className="controls">
-        <h1>PaperCut (M1 Scaffold)</h1>
-        <p>Current steps: {scenario.steps.length}</p>
+        <h1>{tt("app.title")}</h1>
+        <p>{tt("app.currentSteps", { count: scenario.steps.length })}</p>
+        <p>
+          {tt("app.mode", {
+            mode: tt(`mode.${mode}`),
+          })}
+          {isReplaying ? tt("app.replayingSuffix") : ""}
+        </p>
+        <p>{tt(modeInstructionKey)}</p>
+        <h3>{tt("app.quickActions")}</h3>
         <div className="buttons">
-          <button onClick={handleAddFold}>Add Demo Fold</button>
-          <button onClick={handleAddCut}>Add Demo Cut</button>
-          <button onClick={handleAddFoldFromForm}>Add Fold From Inputs</button>
-          <button onClick={handleAddRectCutFromForm}>Add Rect Cut From Inputs</button>
-          <button onClick={handleAddCircleCutFromForm}>Add Circle Cut From Inputs</button>
-          <button onClick={beginPickFoldP1}>Pick Fold Points On Canvas</button>
-          <button onClick={beginDrawRectCutOnCanvas}>Draw Rect Cut On Canvas</button>
-          <button onClick={beginDrawFreehandCutOnCanvas}>Draw Freehand Cut On Canvas</button>
-          <button onClick={commitFreehandCut}>Commit Freehand Cut</button>
-          <button onClick={clearFreehandPath}>Clear Freehand Path</button>
-          <button onClick={beginDrawPolygonCutOnCanvas}>Draw Polygon Cut On Canvas</button>
-          <button onClick={commitPolygonCut}>Commit Polygon Cut</button>
-          <button onClick={clearPolygonPath}>Clear Polygon Path</button>
+          <button onClick={beginPickFoldP1}>{tt("button.quickFold")}</button>
+          <button onClick={beginDrawRectCutOnCanvas}>{tt("button.quickRectCut")}</button>
           <button onClick={handleUndo} disabled={!canUndo}>
-            Undo
+            {tt("button.undo")}
           </button>
           <button onClick={handleRedo} disabled={!canRedo}>
-            Redo
+            {tt("button.redo")}
           </button>
-          <button onClick={handleReplay}>Replay</button>
-          <button onClick={handleExportScenario}>Export Scenario JSON</button>
+          <button onClick={handleReset}>{tt("button.reset")}</button>
+          <button onClick={handleExportScenario}>{tt("button.exportScenarioJson")}</button>
           <button onClick={handleExportSvg} disabled={!result}>
-            Export Unfolded SVG
+            {tt("button.exportUnfoldedSvg")}
           </button>
-          <button onClick={handleReset}>Reset</button>
         </div>
+        <details>
+          <summary>{tt("app.advanced")}</summary>
+          <div className="buttons">
+            <button onClick={handleAddFold}>{tt("button.addDemoFold")}</button>
+            <button onClick={handleAddCut}>{tt("button.addDemoCut")}</button>
+            <button onClick={handleAddFoldFromForm}>{tt("button.addFoldFromInputs")}</button>
+            <button onClick={handleAddRectCutFromForm}>{tt("button.addRectCutFromInputs")}</button>
+            <button onClick={handleAddCircleCutFromForm}>
+              {tt("button.addCircleCutFromInputs")}
+            </button>
+            <button onClick={beginPickFoldP1}>{tt("button.pickFoldPointsOnCanvas")}</button>
+            <button onClick={beginDrawRectCutOnCanvas}>{tt("button.drawRectCutOnCanvas")}</button>
+            <button onClick={beginDrawFreehandCutOnCanvas}>
+              {tt("button.drawFreehandCutOnCanvas")}
+            </button>
+            <button onClick={commitFreehandCut}>{tt("button.commitFreehandCut")}</button>
+            <button onClick={clearFreehandPath}>{tt("button.clearFreehandPath")}</button>
+            <button onClick={beginDrawPolygonCutOnCanvas}>
+              {tt("button.drawPolygonCutOnCanvas")}
+            </button>
+            <button onClick={commitPolygonCut}>{tt("button.commitPolygonCut")}</button>
+            <button onClick={clearPolygonPath}>{tt("button.clearPolygonPath")}</button>
+            <button onClick={handleReplay}>{tt("button.replay")}</button>
+          </div>
+        </details>
         <div className="inputs">
           <label>
-            Paper Width
+            {tt("app.locale")}
+            <select
+              value={locale}
+              onChange={(event) => setLocale(event.target.value as Locale)}
+              data-testid="locale-select"
+            >
+              <option value="en">English</option>
+              <option value="zh-TW">繁體中文</option>
+            </select>
+          </label>
+          <label>
+            {tt("label.paperWidth")}
             <input
               type="number"
               value={paperForm.width}
@@ -499,7 +594,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Paper Height
+            {tt("label.paperHeight")}
             <input
               type="number"
               value={paperForm.height}
@@ -508,9 +603,9 @@ export default function App(): JSX.Element {
               }
             />
           </label>
-          <button onClick={handleSetPaperSize}>Set Paper Size</button>
+          <button onClick={handleSetPaperSize}>{tt("button.setPaperSize")}</button>
           <label>
-            Fold P1 X
+            {tt("label.foldP1X")}
             <input
               type="number"
               value={foldForm.p1x}
@@ -520,7 +615,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Fold P1 Y
+            {tt("label.foldP1Y")}
             <input
               type="number"
               value={foldForm.p1y}
@@ -530,7 +625,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Fold P2 X
+            {tt("label.foldP2X")}
             <input
               type="number"
               value={foldForm.p2x}
@@ -540,7 +635,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Fold P2 Y
+            {tt("label.foldP2Y")}
             <input
               type="number"
               value={foldForm.p2y}
@@ -550,31 +645,31 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Fold Side
+            {tt("label.foldSide")}
             <select
               value={foldForm.side}
               onChange={(event) =>
                 setFoldForm((prev) => ({ ...prev, side: event.target.value as FoldSide }))
               }
             >
-              <option value="positive">positive</option>
-              <option value="negative">negative</option>
+              <option value="positive">{tt("option.positive")}</option>
+              <option value="negative">{tt("option.negative")}</option>
             </select>
           </label>
           <label>
-            Fold Kind
+            {tt("label.foldKind")}
             <select
               value={foldForm.kind}
               onChange={(event) =>
                 setFoldForm((prev) => ({ ...prev, kind: event.target.value as FoldKind }))
               }
             >
-              <option value="valley">valley</option>
-              <option value="mountain">mountain</option>
+              <option value="valley">{tt("option.valley")}</option>
+              <option value="mountain">{tt("option.mountain")}</option>
             </select>
           </label>
           <label>
-            Cut X
+            {tt("label.cutX")}
             <input
               type="number"
               value={rectCutForm.x}
@@ -584,7 +679,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Cut Y
+            {tt("label.cutY")}
             <input
               type="number"
               value={rectCutForm.y}
@@ -594,7 +689,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Cut W
+            {tt("label.cutW")}
             <input
               type="number"
               value={rectCutForm.w}
@@ -604,7 +699,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Cut H
+            {tt("label.cutH")}
             <input
               type="number"
               value={rectCutForm.h}
@@ -614,7 +709,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Circle CX
+            {tt("label.circleCx")}
             <input
               type="number"
               value={circleCutForm.cx}
@@ -624,7 +719,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Circle CY
+            {tt("label.circleCy")}
             <input
               type="number"
               value={circleCutForm.cy}
@@ -634,7 +729,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Circle R
+            {tt("label.circleR")}
             <input
               type="number"
               value={circleCutForm.r}
@@ -644,7 +739,7 @@ export default function App(): JSX.Element {
             />
           </label>
           <label>
-            Circle Segments
+            {tt("label.circleSegments")}
             <input
               type="number"
               value={circleCutForm.segments}
@@ -666,6 +761,7 @@ export default function App(): JSX.Element {
       </section>
 
       <section className="canvasWrap">
+        <h2>{tt("app.foldWorkspace")}</h2>
         <svg
           viewBox={`0 0 ${scenario.paper.width} ${scenario.paper.height}`}
           className="canvas"
@@ -677,6 +773,19 @@ export default function App(): JSX.Element {
         >
           {paperPath.map((d) => (
             <path key={`paper-${d}`} d={d} className="paper" />
+          ))}
+          {foldHistory.map((fold, index) => (
+            <line
+              key={`fold-history-${index}`}
+              className="foldHistory"
+              x1={fold.line.p1.x}
+              y1={fold.line.p1.y}
+              x2={fold.line.p2.x}
+              y2={fold.line.p2.y}
+            />
+          ))}
+          {cutOverlayPaths.map((d) => (
+            <path key={`cut-overlay-${d}`} d={d} className="cutOverlay" />
           ))}
           <line
             className="foldGuide"
@@ -708,9 +817,18 @@ export default function App(): JSX.Element {
               fill="none"
             />
           ) : null}
-          {resultPaths.map((d) => (
-            <path key={`result-${d}`} d={d} className="result" />
+          {foldedPaths.map((d) => (
+            <path key={`folded-live-${d}`} d={d} className="foldedResult" />
           ))}
+        </svg>
+        <h2>{tt("app.finalResult")}</h2>
+        <svg viewBox={`0 0 ${scenario.paper.width} ${scenario.paper.height}`} className="canvas">
+          {paperPath.map((d) => (
+            <path key={`unfolded-paper-${d}`} d={d} className="paper" />
+          ))}
+          {resultPathCombined.length > 0 ? (
+            <path d={resultPathCombined} className="result" fillRule="evenodd" />
+          ) : null}
         </svg>
       </section>
     </main>

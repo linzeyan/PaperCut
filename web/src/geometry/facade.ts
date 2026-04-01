@@ -123,17 +123,7 @@ export function createHybridGeometryEngine(): GeometryEngine {
 setGeometryEngine(createHybridGeometryEngine());
 
 function isRemovedByAnyCut(poly: Polygon, cuts: Polygon[]): boolean {
-  const centroid = polygonCentroid(poly);
-  return cuts.some((cut) => pointInPolygon(centroid.x, centroid.y, cut));
-}
-
-function polygonCentroid(poly: Polygon): { x: number; y: number } {
-  const count = poly.vertices.length;
-  const sums = poly.vertices.reduce((acc, point) => ({ x: acc.x + point.x, y: acc.y + point.y }), {
-    x: 0,
-    y: 0,
-  });
-  return { x: sums.x / count, y: sums.y / count };
+  return cuts.some((cut) => polygonsOverlap(poly, cut));
 }
 
 function pointInPolygon(x: number, y: number, polygon: Polygon): boolean {
@@ -152,6 +142,83 @@ function pointInPolygon(x: number, y: number, polygon: Polygon): boolean {
   }
 
   return inside;
+}
+
+function polygonsOverlap(a: Polygon, b: Polygon): boolean {
+  if (a.vertices.some((point) => pointInPolygon(point.x, point.y, b))) {
+    return true;
+  }
+  if (b.vertices.some((point) => pointInPolygon(point.x, point.y, a))) {
+    return true;
+  }
+
+  const aEdges = edgesOf(a);
+  const bEdges = edgesOf(b);
+  for (const [a1, a2] of aEdges) {
+    for (const [b1, b2] of bEdges) {
+      if (segmentsIntersect(a1, a2, b1, b2)) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+function edgesOf(poly: Polygon): Array<[Polygon["vertices"][number], Polygon["vertices"][number]]> {
+  const edges: Array<[Polygon["vertices"][number], Polygon["vertices"][number]]> = [];
+  for (let i = 0; i < poly.vertices.length; i += 1) {
+    const next = (i + 1) % poly.vertices.length;
+    edges.push([poly.vertices[i], poly.vertices[next]]);
+  }
+  return edges;
+}
+
+function segmentsIntersect(
+  p1: Polygon["vertices"][number],
+  p2: Polygon["vertices"][number],
+  q1: Polygon["vertices"][number],
+  q2: Polygon["vertices"][number],
+): boolean {
+  const o1 = orientation(p1, p2, q1);
+  const o2 = orientation(p1, p2, q2);
+  const o3 = orientation(q1, q2, p1);
+  const o4 = orientation(q1, q2, p2);
+
+  if (o1 !== o2 && o3 !== o4) {
+    return true;
+  }
+
+  if (o1 === 0 && onSegment(p1, q1, p2)) return true;
+  if (o2 === 0 && onSegment(p1, q2, p2)) return true;
+  if (o3 === 0 && onSegment(q1, p1, q2)) return true;
+  if (o4 === 0 && onSegment(q1, p2, q2)) return true;
+  return false;
+}
+
+function orientation(
+  a: Polygon["vertices"][number],
+  b: Polygon["vertices"][number],
+  c: Polygon["vertices"][number],
+): number {
+  const value = (b.y - a.y) * (c.x - b.x) - (b.x - a.x) * (c.y - b.y);
+  if (Math.abs(value) < 1e-9) {
+    return 0;
+  }
+  return value > 0 ? 1 : 2;
+}
+
+function onSegment(
+  a: Polygon["vertices"][number],
+  b: Polygon["vertices"][number],
+  c: Polygon["vertices"][number],
+): boolean {
+  return (
+    b.x <= Math.max(a.x, c.x) &&
+    b.x >= Math.min(a.x, c.x) &&
+    b.y <= Math.max(a.y, c.y) &&
+    b.y >= Math.min(a.y, c.y)
+  );
 }
 
 function createError(

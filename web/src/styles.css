@@ -60,6 +60,8 @@ button {
 
 .canvasWrap {
   padding: 24px;
+  display: grid;
+  gap: 12px;
 }
 
 .canvas {
@@ -88,10 +90,23 @@ button {
   stroke-dasharray: 4 3;
 }
 
+.foldHistory {
+  stroke: #98a2b3;
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
 .cutGuide {
   fill: rgba(23, 92, 211, 0.12);
   stroke: #175cd3;
   stroke-width: 1.5;
+}
+
+.cutOverlay {
+  fill: none;
+  stroke: #f79009;
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
 }
 
 .freehandGuide {
@@ -108,6 +123,13 @@ button {
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-dasharray: 3 2;
+}
+
+.foldedResult {
+  fill: #12b76a;
+  fill-opacity: 0.5;
+  stroke: #067647;
+  stroke-width: 1;
 }
 
 .stepList {

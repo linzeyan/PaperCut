@@ -33,6 +33,12 @@ coverage-frontend:
 dev:
 	pnpm --dir web dev
 
+preview:
+	pnpm --dir web preview
+
+serve:
+	pnpx serve web/dist
+
 clean:
 	cargo clean --manifest-path $(WASM_CORE_MANIFEST)
 	rm -rf web/pkg

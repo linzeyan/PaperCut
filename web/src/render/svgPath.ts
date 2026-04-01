@@ -16,3 +16,9 @@ export function polygonToSvgPath(poly: Polygon): string {
 export function polygonsToSvgPaths(polys: Polygon[]): string[] {
   return polys.map(polygonToSvgPath);
 }
+
+export function combinePolygonsToSvgPath(polys: Polygon[]): string {
+  return polygonsToSvgPaths(polys)
+    .filter((path) => path.length > 0)
+    .join(" ");
+}

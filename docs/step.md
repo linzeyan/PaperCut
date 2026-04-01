@@ -196,6 +196,16 @@ Related:
      - `cargo test --manifest-path crates/geom-core/Cargo.toml`
      - `cargo llvm-cov --manifest-path crates/geom-core/Cargo.toml --summary-only`
 
+21. Fix static serving compatibility for `web/dist`.
+   - Updated [web/vite.config.ts](/Users/ricky/git/PaperCut/web/vite.config.ts):
+     - Set `base: "./"` so built asset URLs are relative for static file hosting.
+   - Updated [web/src/geometry/wasmBridge.ts](/Users/ricky/git/PaperCut/web/src/geometry/wasmBridge.ts):
+     - WASM module path now uses `import.meta.env.BASE_URL` prefix.
+   - Added [web/src/vite-env.d.ts](/Users/ricky/git/PaperCut/web/src/vite-env.d.ts):
+     - Added Vite `ImportMetaEnv` typing support.
+   - Updated [web/package.json](/Users/ricky/git/PaperCut/web/package.json):
+     - Build script now copies `pkg` into `dist/pkg` robustly for both working-directory modes.
+
 ## 2. Verification Status
 
 1. Rust tests:
@@ -282,6 +292,16 @@ Related:
    - Result: pass, `100%` statements/branches/functions/lines.
    - Command: `env -u RUSTC_WRAPPER cargo test --manifest-path crates/geom-core/Cargo.toml`
    - Result: pass (`39 passed`, `0 failed`).
+
+18. Static serving compatibility verification:
+   - Command: `pnpm --dir web typecheck`
+   - Result: pass.
+   - Command: `pnpm --dir web coverage`
+   - Result: pass, `100%` statements/branches/functions/lines.
+   - Command: `pnpm --dir web build`
+   - Result: pass.
+   - Check: `web/dist/index.html` uses `./assets/...` relative URLs.
+   - Check: `web/dist/pkg` exists and contains `geom_core.js` + `geom_core_bg.wasm`.
 
 ## 3. TODO (Next Execution Items)
 

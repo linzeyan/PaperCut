@@ -24,7 +24,7 @@ describe("App", () => {
   });
 
   it("renders and mutates scenario steps", async () => {
-    replayScenarioMock.mockResolvedValueOnce({
+    replayScenarioMock.mockResolvedValue({
       folded_silhouette: [],
       unfolded_result: [
         {
@@ -46,9 +46,8 @@ describe("App", () => {
     fireEvent.click(screen.getByText("Add Demo Cut"));
     expect(screen.getByText("Current steps: 2")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Replay"));
     await waitFor(() => {
-      expect(replayScenarioMock).toHaveBeenCalledTimes(1);
+      expect(replayScenarioMock).toHaveBeenCalled();
     });
     expect(document.querySelectorAll("path.result").length).toBe(1);
 

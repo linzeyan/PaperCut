@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node -e \"const fs=require('node:fs');const p=require('node:path');const base=p.dirname(process.env.npm_package_json);fs.rmSync(p.join(base,'dist','pkg'),{recursive:true,force:true});fs.cpSync(p.join(base,'pkg'),p.join(base,'dist','pkg'),{recursive:true});\"",
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "test": "vitest run --reporter=dot --silent",
