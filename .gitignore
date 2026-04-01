@@ -1,0 +1,8 @@
+target
+.pnpm-store
+node_modules
+dist
+web/pkg
+coverage
+*.log
+*.tsbuildinfo

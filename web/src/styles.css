@@ -1,0 +1,134 @@
+:root {
+  font-family: "IBM Plex Sans", "Noto Sans TC", sans-serif;
+  color: #101828;
+  background: linear-gradient(150deg, #eef2ff, #f8fafc);
+}
+
+body {
+  margin: 0;
+}
+
+.layout {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+}
+
+.controls {
+  padding: 24px;
+  border-right: 1px solid #d0d5dd;
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.buttons {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.inputs {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.inputs label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.inputs input,
+.inputs select {
+  border: 1px solid #d0d5dd;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+}
+
+button {
+  border: 1px solid #98a2b3;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.error {
+  color: #b42318;
+}
+
+.canvasWrap {
+  padding: 24px;
+}
+
+.canvas {
+  width: min(80vmin, 640px);
+  height: min(80vmin, 640px);
+  border: 1px solid #d0d5dd;
+  background: #fff;
+}
+
+.paper {
+  fill: #e4e7ec;
+  stroke: #344054;
+  stroke-width: 1;
+}
+
+.result {
+  fill: #f97066;
+  fill-opacity: 0.65;
+  stroke: #b42318;
+  stroke-width: 1;
+}
+
+.foldGuide {
+  stroke: #175cd3;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.cutGuide {
+  fill: rgba(23, 92, 211, 0.12);
+  stroke: #175cd3;
+  stroke-width: 1.5;
+}
+
+.freehandGuide {
+  stroke: #b54708;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3 2;
+}
+
+.polygonGuide {
+  stroke: #087443;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 3 2;
+}
+
+.stepList {
+  margin-top: 12px;
+  padding-left: 18px;
+}
+
+.stepList li {
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 860px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .controls {
+    border-right: 0;
+    border-bottom: 1px solid #d0d5dd;
+  }
+}
