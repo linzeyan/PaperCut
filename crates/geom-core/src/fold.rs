@@ -54,6 +54,7 @@ pub fn fold_piece(piece: &LayerPiece, line: &FoldLineI, side: FoldSide) -> Vec<L
     if let Some(fixed_poly) = fixed {
         out.push(LayerPiece {
             polygon: fixed_poly,
+            transforms: piece.transforms.clone(),
             transform_depth: piece.transform_depth,
         });
     }
@@ -64,8 +65,11 @@ pub fn fold_piece(piece: &LayerPiece, line: &FoldLineI, side: FoldSide) -> Vec<L
             .iter()
             .map(|p| mirror_point_across_line(*p, line))
             .collect();
+        let mut transforms = piece.transforms.clone();
+        transforms.push(line.clone());
         out.push(LayerPiece {
             polygon: moving_poly,
+            transforms,
             transform_depth: piece.transform_depth + 1,
         });
     }

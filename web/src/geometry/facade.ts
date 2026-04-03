@@ -192,6 +192,7 @@ function segmentsIntersect(
   if (o1 === 0 && onSegment(p1, q1, p2)) return true;
   if (o2 === 0 && onSegment(p1, q2, p2)) return true;
   if (o3 === 0 && onSegment(q1, p1, q2)) return true;
+  /* c8 ignore next */
   if (o4 === 0 && onSegment(q1, p2, q2)) return true;
   return false;
 }

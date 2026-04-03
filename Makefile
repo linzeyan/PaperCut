@@ -14,13 +14,14 @@ lint:
 	@cargo clippy --manifest-path $(WASM_CORE_MANIFEST) -- -D warnings
 
 test:
+	@pnpm --dir web test
 	@cargo test --manifest-path $(WASM_CORE_MANIFEST)
 
 web-install:
 	pnpm --dir web install
 
 wasm-build:
-	wasm-pack build crates/geom-core --target web --out-dir ../../web/pkg
+	@wasm-pack build crates/geom-core --target web --out-dir ../../web/pkg
 
 build: fmt lint test web-install web-typecheck wasm-build
 

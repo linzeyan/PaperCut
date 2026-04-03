@@ -305,10 +305,114 @@ Related:
 
 ## 3. TODO (Next Execution Items)
 
+### UI/UX Redesign (spec: [spec.md §8b](./spec.md#8b-uiux-design-specification)) — **DONE**
+
+Layout target: Top Bar + Left Panel (toolbar + tool options) + Center Canvas + Right Panel (result + steps) + Status Bar.
+
+#### 22. Restructure CSS layout ✓
+
+- File: `web/src/styles.css`
+- Replace `.layout { grid-template-columns: 320px 1fr }` with 4-zone layout:
+  - `.layout`: `display: grid; grid-template-rows: 52px 1fr 36px; grid-template-columns: 200px 1fr 260px`
+  - `.topBar`: spans all 3 columns, row 1. Background `rgba(255,255,255,0.9)`, bottom border.
+  - `.leftPanel`: column 1, row 2. `display: flex; flex-direction: column`. Background same as current `.controls`.
+  - `.centerCanvas`: column 2, row 2. SVG fills `100%` height.
+  - `.rightPanel`: column 3, row 2. `display: flex; flex-direction: column`.
+  - `.statusBar`: spans all 3 columns, row 3. `display: flex; justify-content: space-between`.
+- Add CSS custom properties (tokens): `--fold-color`, `--cut-color`, `--result-color`, `--unfolded-color`, `--error-color`, `--border`, `--bg-panel`.
+- Add toolbar button styles: `.toolBtn`, `.toolBtn.active` (left accent border + tinted background).
+- Add step card styles: `.stepCard`, `.stepBadge.fold`, `.stepBadge.cut`.
+- Remove: `.controls`, `.canvasWrap`, `.buttons`, `.inputs` (replaced by new zones).
+- Verify: layout renders correctly at 1280px+ viewport.
+
+#### 23. Implement TopBar component ✓
+
+- New file: `web/src/components/TopBar.tsx`
+- Props: `scenario`, `canUndo`, `canRedo`, `result`, `locale`, `onUndo`, `onRedo`, `onReset`, `onSetPaperSize`, `onExportJson`, `onExportSvg`, `onLocaleChange`
+- Elements (left to right):
+  1. App title `<h1>PaperCut</h1>`.
+  2. Paper size pill: shows `{width} × {height}`. Click expands inline form (width input + height input + Set button).
+  3. Undo / Redo buttons (disabled states).
+  4. Reset button.
+  5. Export `<details>` dropdown: "Export JSON" / "Export SVG" (SVG disabled when `result` is null).
+  6. Language selector `<select>`.
+- Unit test: mount with mocked props, assert all buttons render and callbacks fire.
+
+#### 24. Implement ToolBar component ✓
+
+- New file: `web/src/components/ToolBar.tsx`
+- Props: `activeTool`, `onSelectTool`
+- Tools: `fold | rectCut | circleCut | freehand | polygon`
+- Each tool renders as a `<button>` with SVG icon (Lucide-style inline SVG, no emoji) + label text.
+- Active tool has `.toolBtn.active` class.
+- Switching tool calls `onSelectTool(tool)`.
+- Unit test: assert active class applied, callback fired on click.
+
+#### 25. Implement ToolOptionsPanel component ✓
+
+- New file: `web/src/components/ToolOptionsPanel.tsx`
+- Props: `activeTool`, `foldForm`, `circleCutForm`, `freehandPointCount`, `polygonPointCount`, `isCommitDisabled`, `onFoldFormChange`, `onCircleFormChange`, `onCommit`, `onClear`
+- Renders contextual controls per tool:
+  - `fold`: side `<select>` + kind `<select>`. No submit button (fold is committed on canvas P2 click).
+  - `rectCut`: instruction text only.
+  - `circleCut`: cx, cy, r, segments `<input type="number">` + "Add" button.
+  - `freehand`: point count display + "Commit" (disabled < 3 points) + "Clear".
+  - `polygon`: vertex count display + "Commit" (disabled < 3) + "Clear".
+- Unit test: render each tool variant, assert correct controls are shown/hidden.
+
+#### 26. Implement StepsPanel component ✓
+
+- New file: `web/src/components/StepsPanel.tsx`
+- Props: `steps`, `onRemove`
+- Renders a scrollable list of step cards.
+- Each card:
+  - Badge: `<span className="stepBadge fold">Fold</span>` or `<span className="stepBadge cut">Cut</span>`.
+  - Summary text:
+    - Fold: `(p1.x, p1.y) → (p2.x, p2.y) · {kind}`.
+    - Cut: `{shape} · {paths.length} path(s)`. Shape is inferred from vertex count heuristic (4 verts = rect, 3+ uniform = circle approximation, else polygon).
+  - Remove `<button aria-label="Remove step {index}">✕</button>`.
+- Empty state: localized "No steps yet." message.
+- Unit test: renders fold/cut cards with correct summaries, remove callback fires.
+
+#### 27. Implement StatusBar component ✓
+
+- New file: `web/src/components/StatusBar.tsx`
+- Props: `instruction`, `error`, `isReplaying`
+- Left: instruction text. If `isReplaying`, prefix with spinner SVG icon.
+- Right: error text in `--error-color` when non-empty; empty string renders nothing.
+- Unit test: assert instruction renders, error renders in error style, spinner shown when replaying.
+
+#### 28. Refactor App.tsx to use new components ✓
+
+- File: `web/src/App.tsx`
+- Remove: flat sidebar JSX, all `<details>` advanced section, `handleAddFold`, `handleAddCut` demo buttons, duplicate `beginPickFoldP1` / `beginDrawRectCutOnCanvas` in quick actions.
+- Replace `InteractionMode` with `ActiveTool` type: `"fold" | "rectCut" | "circleCut" | "freehand" | "polygon"`.
+- Tool selection (`setActiveTool`) resets in-progress draw state (dragStart, freehandPoints, polygonPoints) and clears error.
+- Compose: `<TopBar>` + `<ToolBar>` + `<ToolOptionsPanel>` + center SVG canvas + `<StepsPanel>` inside `<ResultPanel>` + `<StatusBar>`.
+- The center SVG canvas stays inline in App.tsx (event handlers are too tightly coupled to state).
+- Remove all `handleAddFold` / `handleAddCut` demo-append functions.
+- Verify: `pnpm --dir web typecheck` passes.
+
+#### 29. Update tests ✓
+
+- File: `web/src/App.test.tsx`
+  - Remove tests for removed buttons (demo fold/cut, advanced section, duplicate quick action buttons).
+  - Update mode-related tests to use `ActiveTool` type.
+  - Add smoke tests that TopBar / ToolBar / StepsPanel render inside App.
+- New test files for each new component (co-located or in `web/src/test/`).
+- Verify: `pnpm --dir web coverage` passes at 100%.
+
+#### 30. Verify full build and CI ✓
+
+- `pnpm --dir web typecheck` → pass.
+- `pnpm --dir web coverage` → 100%.
+- `pnpm --dir web build` → pass, no broken asset paths.
+- Manual smoke: layout renders in 3-zone, tool switching shows correct options, status bar shows instructions.
+
+### Post-v1 TODO
+
 1. Implement v2 reverse workflow:
    - Given target final shape, infer candidate fold/cut steps (currently out of v1 scope).
-2. Improve editor UX polish:
-   - Mode/status hints, grouped toolbar layout, and mobile interaction tuning.
 
 ## 4. Known Gaps / Limitations
 

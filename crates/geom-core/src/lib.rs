@@ -136,6 +136,8 @@ pub struct StepPreviewResultI {
 #[derive(Clone, Debug)]
 pub struct LayerPiece {
     pub polygon: PolygonI,
+    /// Fold lines applied to this piece (outermost first); reversed to unfold back to world space.
+    pub transforms: Vec<FoldLineI>,
     pub transform_depth: usize,
 }
 

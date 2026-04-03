@@ -36,6 +36,7 @@ fn splits_polygon_into_two_halves() {
 #[test]
 fn folds_piece_and_preserves_one_side() {
     let piece = LayerPiece {
+        transforms: vec![],
         polygon: square(),
         transform_depth: 0,
     };
@@ -58,6 +59,7 @@ fn mirror_with_zero_length_line_returns_original_point() {
 #[test]
 fn fold_piece_negative_branch_is_covered() {
     let piece = LayerPiece {
+        transforms: vec![],
         polygon: square(),
         transform_depth: 1,
     };
@@ -95,6 +97,7 @@ fn split_polygon_handles_tiny_and_collinear_cases() {
 #[test]
 fn fold_piece_can_return_original_when_no_side_generated() {
     let degenerate = LayerPiece {
+        transforms: vec![],
         polygon: PolygonI {
             vertices: vec![PointI { x: 0, y: 0 }, PointI { x: 1, y: 1 }],
         },

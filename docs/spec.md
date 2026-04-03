@@ -1,6 +1,6 @@
 # PaperCut Spec (Plan A: Rust/WASM + Clipper + SVG)
 
-Last updated: 2026-03-31
+Last updated: 2026-04-02
 
 Related:
 - Function design: [fn.md](./fn.md)
@@ -141,6 +141,14 @@ Detailed function-level contract: [fn.md](./fn.md#2-rustwasm-core-api-draft).
 3. Export scenario JSON.
 4. Export unfolded SVG path with final filled cut regions only (no crease-line overlay in v1 export).
 
+### 6.5 Internationalization (i18n)
+
+1. Supported UI languages: `en`, `zh-TW`.
+2. Language selection is user-controlled at runtime (no page reload required).
+3. All UI labels and validation messages are localized.
+4. i18n strings are managed in `web/src/i18n.ts`.
+5. Geometry core and JSON schemas are locale-independent (English only).
+
 ## 7. Non-Functional Requirements
 
 ### 7.1 Performance
@@ -176,7 +184,133 @@ Detailed function-level contract: [fn.md](./fn.md#2-rustwasm-core-api-draft).
 2. Fold guides (history + active).
 3. Folded silhouette.
 4. Cut overlays (editable).
-5. Unfolded result preview (side panel or split view).
+5. Unfolded result preview (dedicated panel, side-by-side with workspace).
+
+## 8b. UI/UX Design Specification
+
+### 8b.1 Layout Overview
+
+Desktop-first, 4-zone layout: top bar + left panel + center canvas + right panel + bottom status bar.
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Top Bar                                                        │
+│  [PaperCut]  [300×300 ▾]  [⟵ Undo] [Redo ⟶] [Reset] [Export▾] [EN▾] │
+├──────────┬───────────────────────────┬──────────────────────────┤
+│          │                           │                          │
+│  Tool    │   Fold Workspace          │   Unfolded Result        │
+│  Bar     │   (interactive SVG)       │   (read-only SVG)        │
+│          │                           │                          │
+│  ──────  │                           ├──────────────────────────┤
+│  Tool    │                           │   Steps Panel            │
+│  Options │                           │   [ ◆ Fold  valley  ✕ ] │
+│  (ctx)   │                           │   [ ● Cut   rect    ✕ ] │
+│          │                           │   [ ● Cut   circle  ✕ ] │
+└──────────┴───────────────────────────┴──────────────────────────┘
+│  Status Bar:  [Mode hint / instruction]      [Error message]    │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+Column widths: Left panel = 200px, Center = `flex: 1`, Right panel = 260px.
+Top bar height: 52px. Status bar height: 36px.
+
+### 8b.2 Top Bar
+
+Left to right:
+1. **App logo / title** — "PaperCut" wordmark.
+2. **Paper size pill** — displays current size (e.g. `300 × 300`); click to expand inline editor with width/height inputs + Set button.
+3. **Undo** button — disabled when no history. Icon + label.
+4. **Redo** button — disabled at head. Icon + label.
+5. **Reset** button — clears scenario to blank.
+6. **Export dropdown** — two options: "Export JSON" / "Export SVG". Export SVG is disabled when no result.
+7. **Language selector** — `EN` / `繁中` toggle (right-aligned).
+
+### 8b.3 Left Panel — Toolbar
+
+Vertical icon-and-label toolbar. One tool is always active (highlighted with filled background).
+
+| Tool | Canvas Interaction | Description |
+|---|---|---|
+| Fold | Click P1 → Click P2 | Two-click fold line |
+| Rect Cut | Drag | Drag rectangle |
+| Circle Cut | Form | Inputs: cx, cy, r, segments |
+| Freehand | Draw | Mouse-down drag |
+| Polygon | Click vertices | Click to add; commit/clear |
+
+Active tool indicator: left border accent + filled background on the button.
+
+### 8b.4 Left Panel — Tool Options (Contextual)
+
+Rendered below the toolbar. Shows only the relevant controls for the active tool.
+
+- **Fold**: Side selector (Positive / Negative), Kind selector (Valley / Mountain).
+- **Rect Cut**: No inputs. Instruction text only.
+- **Circle Cut**: cx, cy, r, segments number inputs + "Add" button.
+- **Freehand**: "Commit" + "Clear" action buttons. Shows captured point count.
+- **Polygon**: "Commit" + "Clear" action buttons. Shows vertex count.
+
+Rules:
+1. Switching tools resets in-progress drawing state and clears error.
+2. "Commit" is disabled when minimum point count is not met (< 3).
+
+### 8b.5 Center — Fold Workspace Canvas
+
+1. SVG fills remaining height (`100%` of center column minus top/status bar).
+2. Cursor: `crosshair` in all drawing modes, `default` in idle.
+3. No canvas-side instruction text overlay; instructions live in the status bar.
+4. Render layers (bottom to top):
+   a. Paper fill (light gray `#e4e7ec`, 1px stroke `#344054`).
+   b. Fold history lines (muted dashed, `#98a2b3`).
+   c. Cut overlays (orange dashed, `#f79009`).
+   d. Active fold guide (blue dashed, `#175cd3`).
+   e. Active draw guide (rect/freehand/polygon preview, `#175cd3`).
+   f. Folded silhouette (green fill + stroke, `#12b76a`).
+
+### 8b.6 Right Panel — Unfolded Result
+
+1. Read-only SVG, same `viewBox` as workspace canvas.
+2. Renders: paper outline + filled cut result (`#f97066` fill, `evenodd` fill rule).
+3. "Replaying…" skeleton overlay when geometry recompute is in progress.
+4. Panel label: localized "Unfolded Result" heading.
+
+### 8b.7 Right Panel — Steps List
+
+1. Scrollable list below the result SVG.
+2. Each step is a **card** with:
+   - **Type badge**: `Fold` (blue) or `Cut` (orange).
+   - **Summary text**:
+     - Fold: `(x1,y1)→(x2,y2) · valley` or `mountain`.
+     - Cut: `rect` / `circle` / `polygon` · N paths.
+   - **Remove button** (`✕`): icon-only, with `aria-label`.
+3. Cards are ordered (index matches step order). No reorder in v1.
+4. Empty state: "No steps yet. Pick a tool to start."
+
+### 8b.8 Bottom Status Bar
+
+1. **Left**: current mode instruction string (localized, from `modeInstructionKey`).
+2. **Right**: error message in `#b42318` red when present; cleared on next successful action.
+3. **Replaying indicator**: spinner icon inline with instruction text when `isReplaying = true`.
+4. Height: 36px. Background: `rgba(255,255,255,0.9)`, top border `#d0d5dd`.
+
+### 8b.9 Visual Token Summary
+
+| Token | Value | Used for |
+|---|---|---|
+| `--fold-color` | `#175cd3` | Fold guides, Fold badge, toolbar active tint |
+| `--cut-color` | `#f79009` | Cut overlays, Cut badge |
+| `--result-color` | `#12b76a` | Folded silhouette |
+| `--unfolded-color` | `#f97066` | Unfolded result fill |
+| `--error-color` | `#b42318` | Error text |
+| `--border` | `#d0d5dd` | All panel borders |
+| `--bg-panel` | `rgba(255,255,255,0.9)` | Sidebar, top bar, status bar |
+
+### 8b.10 Removed / Consolidated (from current implementation)
+
+1. Flat sidebar dump of all form fields → replaced by contextual Tool Options panel.
+2. `<details>` "Advanced" section with duplicate buttons → removed entirely.
+3. Two stacked vertical canvases → replaced by side-by-side layout (center + right panel).
+4. Inline mode text in sidebar → moved to bottom status bar.
+5. `handleAddFold` / `handleAddCut` demo-append buttons → removed (canvas-based input only).
 
 ## 9. Data Contract (JSON)
 
@@ -252,20 +386,46 @@ Each error includes:
 
 ## 12. Milestones
 
-1. M1: Core data model + one fold + one cut + unfold output.
-2. M2: Multiple fold steps + robust validation + undo/redo replay.
-3. M3: SVG editor tools + export JSON/SVG.
+1. M1: Core data model + one fold + one cut + unfold output. **[Done]**
+2. M2: Multiple fold steps + robust validation + undo/redo replay. **[Done]**
+3. M3: SVG editor tools (fold/rect/circle/freehand/polygon) + export JSON/SVG + CI gates. **[Done]**
 4. M4: Perf pass + deterministic test suite.
+5. M5 (post-v1): Reverse design workflow (target shape → infer fold/cut plan).
 
-## 13. Confirmed Product Decisions
+## 13. CI/CD Pipeline
+
+### 13.1 Gates (required to pass on every PR/push)
+
+1. `pnpm --dir web typecheck` — TypeScript strict type check.
+2. `pnpm --dir web coverage` — Vitest coverage, target: 100% statements/branches/functions/lines.
+3. `cargo test --manifest-path crates/geom-core/Cargo.toml` — Rust unit tests.
+4. `cargo llvm-cov --manifest-path crates/geom-core/Cargo.toml --summary-only` — Rust coverage gate.
+
+### 13.2 Workflow File
+
+`.github/workflows/ci.yml`
+
+### 13.3 WASM Build (manual step, not in CI)
+
+```bash
+env -u RUSTC_WRAPPER wasm-pack build crates/geom-core --target web --out-dir ../../web/pkg
+```
+
+WASM package is committed to `web/pkg` and excluded from CI rebuild to avoid toolchain pinning overhead in v1.
+
+## 14. Confirmed Product Decisions
 
 1. Paper shape is rectangle-only in v1; non-rectangular shapes are post-v1.
 2. Fold metadata includes `mountain|valley` in v1, as UI-level metadata.
 3. Export output includes final filled cut regions only, without crease overlay.
 4. Freehand simplification default is Douglas-Peucker.
 5. Device scope is desktop-first for v1.
+6. WASM module path uses `import.meta.env.BASE_URL` prefix to support relative static file hosting.
+7. `PolygonI` is a single closed ring; hole topology is not preserved in v1 (known limitation).
+8. Redo branch is truncated on any new step append from an undone state.
+9. i18n is runtime-switchable with no page reload; strings live in `web/src/i18n.ts`.
 
-## 14. Freehand Simplification Strategy
+## 15. Freehand Simplification Strategy
 
 1. Default: Douglas-Peucker.
 2. Alternative A: Visvalingam-Whyatt.

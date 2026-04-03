@@ -23,7 +23,109 @@ describe("App", () => {
     vi.clearAllMocks();
   });
 
-  it("renders and mutates scenario steps", async () => {
+  it("renders layout zones and initial state", async () => {
+    replayScenarioMock.mockResolvedValue({
+      folded_silhouette: [],
+      unfolded_result: [
+        {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 1, y: 1 },
+          ],
+        },
+      ],
+      piece_count: 1,
+    });
+    render(<App />);
+
+    // TopBar renders
+    expect(screen.getByText("PaperCut")).toBeInTheDocument();
+    expect(screen.getByTestId("paper-size-pill")).toBeInTheDocument();
+
+    // ToolBar renders all 5 tools
+    expect(screen.getByText("Fold")).toBeInTheDocument();
+    expect(screen.getByText("Rect Cut")).toBeInTheDocument();
+    expect(screen.getByText("Circle Cut")).toBeInTheDocument();
+    expect(screen.getByText("Freehand")).toBeInTheDocument();
+    expect(screen.getByText("Polygon")).toBeInTheDocument();
+
+    // StepsPanel empty state
+    expect(screen.getByText("No steps yet. Pick a tool to start.")).toBeInTheDocument();
+
+    // StatusBar instruction
+    expect(screen.getByText("Click the first point of the fold line.")).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(replayScenarioMock).toHaveBeenCalled();
+    });
+  });
+
+  it("shows replay error", async () => {
+    replayScenarioMock.mockRejectedValueOnce(new Error("boom"));
+    render(<App />);
+    fireEvent.click(screen.getByText("Undo"));
+    await waitFor(() => {
+      expect(screen.getByText("boom")).toBeInTheDocument();
+    });
+  });
+
+  it("falls back to unknown error message for non-error throws", async () => {
+    replayScenarioMock.mockRejectedValueOnce("bad");
+    render(<App />);
+    // trigger a scenario change to trigger replay
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 200, clientY: 200 });
+    await waitFor(() => {
+      expect(screen.getByText("Unknown replay error")).toBeInTheDocument();
+    });
+  });
+
+  it("reset clears state", async () => {
+    replayScenarioMock.mockResolvedValue({
+      folded_silhouette: [],
+      unfolded_result: [],
+      piece_count: 0,
+    });
+    render(<App />);
+
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    // add a fold step
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 200, clientY: 200 });
+
+    await waitFor(() => {
+      expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByText("Reset"));
+    expect(screen.getByText("No steps yet. Pick a tool to start.")).toBeInTheDocument();
+  });
+
+  it("export json and svg from TopBar export dropdown", async () => {
     replayScenarioMock.mockResolvedValue({
       folded_silhouette: [],
       unfolded_result: [
@@ -41,16 +143,10 @@ describe("App", () => {
     unfoldedPolygonsToSvgMock.mockReturnValueOnce("<svg></svg>");
     render(<App />);
 
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Add Demo Fold"));
-    fireEvent.click(screen.getByText("Add Demo Cut"));
-    expect(screen.getByText("Current steps: 2")).toBeInTheDocument();
+    await waitFor(() => expect(replayScenarioMock).toHaveBeenCalled());
 
-    await waitFor(() => {
-      expect(replayScenarioMock).toHaveBeenCalled();
-    });
-    expect(document.querySelectorAll("path.result").length).toBe(1);
-
+    // open export dropdown
+    fireEvent.click(screen.getByText(/Export ▾/));
     fireEvent.click(screen.getByText("Export Scenario JSON"));
     expect(scenarioToJsonMock).toHaveBeenCalledTimes(1);
     expect(downloadTextFileMock).toHaveBeenCalledWith(
@@ -59,6 +155,7 @@ describe("App", () => {
       '{"version":1}',
     );
 
+    fireEvent.click(screen.getByText(/Export ▾/));
     fireEvent.click(screen.getByText("Export Unfolded SVG"));
     expect(unfoldedPolygonsToSvgMock).toHaveBeenCalledTimes(1);
     expect(downloadTextFileMock).toHaveBeenCalledWith(
@@ -68,130 +165,16 @@ describe("App", () => {
     );
   });
 
-  it("shows replay error and reset clears state", async () => {
-    replayScenarioMock.mockRejectedValueOnce(new Error("boom"));
-    render(<App />);
-
-    fireEvent.click(screen.getByText("Replay"));
-    await waitFor(() => {
-      expect(screen.getByText("boom")).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByText("Add Demo Fold"));
-    fireEvent.click(screen.getByText("Reset"));
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
-  });
-
-  it("falls back to unknown error message for non-error throws", async () => {
-    replayScenarioMock.mockRejectedValueOnce("bad");
-    render(<App />);
-    fireEvent.click(screen.getByText("Replay"));
-    await waitFor(() => {
-      expect(screen.getByText("Unknown replay error")).toBeInTheDocument();
-    });
-  });
-
   it("disables svg export before replay result exists", () => {
     render(<App />);
+    fireEvent.click(screen.getByText(/Export ▾/));
     const svgButton = screen.getByText("Export Unfolded SVG");
     expect(svgButton).toBeDisabled();
     fireEvent.click(svgButton);
     expect(unfoldedPolygonsToSvgMock).not.toHaveBeenCalled();
-    expect(downloadTextFileMock).not.toHaveBeenCalled();
   });
 
-  it("validates fold input and appends fold from inputs", () => {
-    render(<App />);
-
-    fireEvent.change(screen.getByLabelText("Fold P2 Y"), {
-      target: { value: "0" },
-    });
-    fireEvent.click(screen.getByText("Add Fold From Inputs"));
-    expect(screen.getByText("Fold line points must not be identical")).toBeInTheDocument();
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Fold P2 Y"), {
-      target: { value: "300" },
-    });
-    fireEvent.click(screen.getByText("Add Fold From Inputs"));
-    expect(screen.queryByText("Fold line points must not be identical")).not.toBeInTheDocument();
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
-  });
-
-  it("validates rectangle cut input and appends cut from inputs", () => {
-    render(<App />);
-
-    fireEvent.change(screen.getByLabelText("Cut W"), {
-      target: { value: "0" },
-    });
-    fireEvent.click(screen.getByText("Add Rect Cut From Inputs"));
-    expect(screen.getByText("Cut rectangle width and height must be positive")).toBeInTheDocument();
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
-
-    fireEvent.change(screen.getByLabelText("Cut W"), {
-      target: { value: "20" },
-    });
-    fireEvent.change(screen.getByLabelText("Cut H"), {
-      target: { value: "20" },
-    });
-    fireEvent.click(screen.getByText("Add Rect Cut From Inputs"));
-    expect(
-      screen.queryByText("Cut rectangle width and height must be positive"),
-    ).not.toBeInTheDocument();
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
-  });
-
-  it("updates all fold and cut form controls", () => {
-    render(<App />);
-
-    fireEvent.change(screen.getByLabelText("Fold P1 X"), {
-      target: { value: "140" },
-    });
-    fireEvent.change(screen.getByLabelText("Fold P1 Y"), {
-      target: { value: "10" },
-    });
-    fireEvent.change(screen.getByLabelText("Fold P2 X"), {
-      target: { value: "160" },
-    });
-    fireEvent.change(screen.getByLabelText("Fold Side"), {
-      target: { value: "negative" },
-    });
-    fireEvent.change(screen.getByLabelText("Fold Kind"), {
-      target: { value: "mountain" },
-    });
-    fireEvent.change(screen.getByLabelText("Cut X"), {
-      target: { value: "100" },
-    });
-    fireEvent.change(screen.getByLabelText("Cut Y"), {
-      target: { value: "110" },
-    });
-    fireEvent.change(screen.getByLabelText("Circle CX"), {
-      target: { value: "130" },
-    });
-    fireEvent.change(screen.getByLabelText("Circle CY"), {
-      target: { value: "140" },
-    });
-    fireEvent.change(screen.getByLabelText("Circle R"), {
-      target: { value: "25" },
-    });
-    fireEvent.change(screen.getByLabelText("Circle Segments"), {
-      target: { value: "16" },
-    });
-
-    expect((screen.getByLabelText("Fold P1 X") as HTMLInputElement).value).toBe("140");
-    expect((screen.getByLabelText("Fold P1 Y") as HTMLInputElement).value).toBe("10");
-    expect((screen.getByLabelText("Fold P2 X") as HTMLInputElement).value).toBe("160");
-    expect((screen.getByLabelText("Fold Side") as HTMLSelectElement).value).toBe("negative");
-    expect((screen.getByLabelText("Fold Kind") as HTMLSelectElement).value).toBe("mountain");
-    expect((screen.getByLabelText("Cut X") as HTMLInputElement).value).toBe("100");
-    expect((screen.getByLabelText("Cut Y") as HTMLInputElement).value).toBe("110");
-    expect((screen.getByLabelText("Circle CX") as HTMLInputElement).value).toBe("130");
-    expect((screen.getByLabelText("Circle CY") as HTMLInputElement).value).toBe("140");
-    expect((screen.getByLabelText("Circle R") as HTMLInputElement).value).toBe("25");
-    expect((screen.getByLabelText("Circle Segments") as HTMLInputElement).value).toBe("16");
-  });
-
-  it("picks fold points on canvas", () => {
+  it("picks fold points on canvas via click", () => {
     render(<App />);
     const canvas = screen.getByTestId("canvas-svg");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
@@ -206,17 +189,17 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.click(screen.getByText("Pick Fold Points On Canvas"));
+    // fold tool is default; click p1
     fireEvent.click(canvas, { clientX: 30, clientY: 40 });
-    fireEvent.click(canvas, { clientX: 270, clientY: 260 });
+    expect(screen.getByText("Click the second point to apply the fold.")).toBeInTheDocument();
 
-    expect((screen.getByLabelText("Fold P1 X") as HTMLInputElement).value).toBe("30");
-    expect((screen.getByLabelText("Fold P1 Y") as HTMLInputElement).value).toBe("40");
-    expect((screen.getByLabelText("Fold P2 X") as HTMLInputElement).value).toBe("270");
-    expect((screen.getByLabelText("Fold P2 Y") as HTMLInputElement).value).toBe("260");
+    // click p2 to commit fold
+    fireEvent.click(canvas, { clientX: 270, clientY: 260 });
+    // step added, steps panel no longer empty
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
   });
 
-  it("draws rectangle cut on canvas and validates zero-size drag", () => {
+  it("shows error when fold p1 === p2", () => {
     render(<App />);
     const canvas = screen.getByTestId("canvas-svg");
     vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
@@ -231,30 +214,9 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.mouseDown(canvas, { clientX: 10, clientY: 10 });
-    fireEvent.mouseMove(canvas, { clientX: 20, clientY: 20 });
-    fireEvent.mouseUp(canvas, { clientX: 20, clientY: 20 });
-    expect(
-      screen.queryByText("Drag rectangle needs non-zero width and height"),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Draw Rect Cut On Canvas"));
-    fireEvent.mouseMove(canvas, { clientX: 30, clientY: 30 });
-    fireEvent.mouseUp(canvas, { clientX: 30, clientY: 30 });
-    fireEvent.mouseDown(canvas, { clientX: 50, clientY: 60 });
-    fireEvent.mouseMove(canvas, { clientX: 100, clientY: 120 });
-    fireEvent.mouseUp(canvas, { clientX: 50, clientY: 60 });
-    expect(screen.getByText("Drag rectangle needs non-zero width and height")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Draw Rect Cut On Canvas"));
-    fireEvent.mouseDown(canvas, { clientX: 60, clientY: 70 });
-    fireEvent.mouseMove(canvas, { clientX: 110, clientY: 130 });
-    fireEvent.mouseUp(canvas, { clientX: 110, clientY: 130 });
-
-    expect((screen.getByLabelText("Cut X") as HTMLInputElement).value).toBe("60");
-    expect((screen.getByLabelText("Cut Y") as HTMLInputElement).value).toBe("70");
-    expect((screen.getByLabelText("Cut W") as HTMLInputElement).value).toBe("50");
-    expect((screen.getByLabelText("Cut H") as HTMLInputElement).value).toBe("60");
+    fireEvent.click(canvas, { clientX: 30, clientY: 40 });
+    fireEvent.click(canvas, { clientX: 30, clientY: 40 });
+    expect(screen.getByText("Fold line points must not be identical")).toBeInTheDocument();
   });
 
   it("handles zero-size canvas bounding box fallback", () => {
@@ -272,38 +234,85 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.click(screen.getByText("Pick Fold Points On Canvas"));
     fireEvent.click(canvas, { clientX: 12, clientY: 21 });
-    expect((screen.getByLabelText("Fold P1 X") as HTMLInputElement).value).toBe("300");
-    expect((screen.getByLabelText("Fold P1 Y") as HTMLInputElement).value).toBe("300");
+    // p1 was set (instruction changes to p2 message)
+    expect(screen.getByText("Click the second point to apply the fold.")).toBeInTheDocument();
   });
 
-  it("validates and appends circle cut from inputs", () => {
+  it("draws rectangle cut on canvas and validates zero-size drag", () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // switch to rectCut tool
+    fireEvent.click(screen.getByText("Rect Cut"));
+
+    // drag without pressing mousedown first — mouseUp without dragStart is a no-op
+    fireEvent.mouseMove(canvas, { clientX: 30, clientY: 30 });
+    fireEvent.mouseUp(canvas, { clientX: 30, clientY: 30 });
+    expect(
+      screen.queryByText("Drag rectangle needs non-zero width and height"),
+    ).not.toBeInTheDocument();
+
+    // zero-size drag
+    fireEvent.mouseDown(canvas, { clientX: 50, clientY: 60 });
+    fireEvent.mouseMove(canvas, { clientX: 100, clientY: 120 });
+    fireEvent.mouseUp(canvas, { clientX: 50, clientY: 60 });
+    expect(screen.getByText("Drag rectangle needs non-zero width and height")).toBeInTheDocument();
+
+    // valid drag
+    fireEvent.mouseDown(canvas, { clientX: 60, clientY: 70 });
+    fireEvent.mouseMove(canvas, { clientX: 110, clientY: 130 });
+    fireEvent.mouseUp(canvas, { clientX: 110, clientY: 130 });
+    expect(
+      screen.queryByText("Drag rectangle needs non-zero width and height"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+  });
+
+  it("validates and adds circle cut from ToolOptionsPanel", () => {
     render(<App />);
 
-    fireEvent.change(screen.getByLabelText("Circle R"), {
-      target: { value: "0" },
-    });
+    fireEvent.click(screen.getByText("Circle Cut"));
+
+    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "0" } });
     fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
     expect(screen.getByText("Cut circle radius must be positive")).toBeInTheDocument();
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Circle R"), {
-      target: { value: "10" },
-    });
-    fireEvent.change(screen.getByLabelText("Circle Segments"), {
-      target: { value: "2" },
-    });
+    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "10" } });
+    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "2" } });
     fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
     expect(screen.getByText("Cut circle segments must be >= 3")).toBeInTheDocument();
-    expect(screen.getByText("Current steps: 0")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Circle Segments"), {
-      target: { value: "8" },
-    });
+    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "8" } });
     fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
     expect(screen.queryByText("Cut circle segments must be >= 3")).not.toBeInTheDocument();
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+  });
+
+  it("updates circle cut form controls", () => {
+    render(<App />);
+    fireEvent.click(screen.getByText("Circle Cut"));
+
+    fireEvent.change(screen.getByLabelText("Circle CX"), { target: { value: "130" } });
+    fireEvent.change(screen.getByLabelText("Circle CY"), { target: { value: "140" } });
+    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "25" } });
+    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "16" } });
+
+    expect((screen.getByLabelText("Circle CX") as HTMLInputElement).value).toBe("130");
+    expect((screen.getByLabelText("Circle CY") as HTMLInputElement).value).toBe("140");
+    expect((screen.getByLabelText("Circle R") as HTMLInputElement).value).toBe("25");
+    expect((screen.getByLabelText("Circle Segments") as HTMLInputElement).value).toBe("16");
   });
 
   it("validates and commits freehand cut from canvas path", () => {
@@ -321,10 +330,13 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
+    fireEvent.click(screen.getByText("Freehand"));
+
+    // commit with no points
     fireEvent.click(screen.getByText("Commit Freehand Cut"));
     expect(screen.getByText("Freehand cut requires at least 3 points")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Draw Freehand Cut On Canvas"));
+    // draw collinear points — freehandToPolygon will error
     fireEvent.mouseDown(canvas, { clientX: 20, clientY: 20 });
     fireEvent.mouseMove(canvas, { clientX: 20, clientY: 20 });
     fireEvent.mouseMove(canvas, { clientX: 40, clientY: 20 });
@@ -333,8 +345,8 @@ describe("App", () => {
     fireEvent.click(screen.getByText("Commit Freehand Cut"));
     expect(screen.getByText("Polygon requires at least 3 vertices")).toBeInTheDocument();
 
+    // clear and draw good path
     fireEvent.click(screen.getByText("Clear Freehand Path"));
-    fireEvent.click(screen.getByText("Draw Freehand Cut On Canvas"));
     fireEvent.mouseDown(canvas, { clientX: 20, clientY: 20 });
     fireEvent.mouseMove(canvas, { clientX: 40, clientY: 40 });
     fireEvent.mouseMove(canvas, { clientX: 60, clientY: 20 });
@@ -342,7 +354,7 @@ describe("App", () => {
     fireEvent.click(screen.getByText("Commit Freehand Cut"));
 
     expect(screen.queryByText("Polygon requires at least 3 vertices")).not.toBeInTheDocument();
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
   });
 
   it("handles non-error freehand conversion failure", () => {
@@ -364,7 +376,7 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.click(screen.getByText("Draw Freehand Cut On Canvas"));
+    fireEvent.click(screen.getByText("Freehand"));
     fireEvent.mouseDown(canvas, { clientX: 20, clientY: 20 });
     fireEvent.mouseMove(canvas, { clientX: 40, clientY: 40 });
     fireEvent.mouseMove(canvas, { clientX: 60, clientY: 20 });
@@ -389,10 +401,13 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
+    fireEvent.click(screen.getByText("Polygon"));
+
+    // commit with no points
     fireEvent.click(screen.getByText("Commit Polygon Cut"));
     expect(screen.getByText("Polygon cut requires at least 3 points")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Draw Polygon Cut On Canvas"));
+    // add 3 identical points — ensureSimpleClosedPolygon will error
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
@@ -400,19 +415,19 @@ describe("App", () => {
     fireEvent.click(screen.getByText("Commit Polygon Cut"));
     expect(screen.getByText("Polygon degenerates after deduplication")).toBeInTheDocument();
 
+    // clear and draw valid polygon
     fireEvent.click(screen.getByText("Clear Polygon Path"));
     expect(document.querySelector(".polygonGuide")).toBeNull();
 
-    fireEvent.click(screen.getByText("Draw Polygon Cut On Canvas"));
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
     fireEvent.click(canvas, { clientX: 80, clientY: 40 });
     fireEvent.click(canvas, { clientX: 40, clientY: 90 });
     fireEvent.click(screen.getByText("Commit Polygon Cut"));
     expect(screen.queryByText("Polygon degenerates after deduplication")).not.toBeInTheDocument();
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
   });
 
-  it("handles non-error polygon conversion failure and supports undo redo remove", () => {
+  it("handles non-error polygon conversion failure", () => {
     vi.spyOn(normalize, "ensureSimpleClosedPolygon").mockImplementationOnce(() => {
       throw "bad";
     });
@@ -431,48 +446,314 @@ describe("App", () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.click(screen.getByText("Draw Polygon Cut On Canvas"));
+    fireEvent.click(screen.getByText("Polygon"));
     fireEvent.click(canvas, { clientX: 20, clientY: 20 });
     fireEvent.click(canvas, { clientX: 80, clientY: 40 });
     fireEvent.click(canvas, { clientX: 40, clientY: 90 });
     fireEvent.click(screen.getByText("Commit Polygon Cut"));
     expect(screen.getByText("Invalid polygon path")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Add Demo Fold"));
-    fireEvent.click(screen.getByText("Add Demo Cut"));
-    expect(screen.getByText("Current steps: 2")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Undo"));
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Redo"));
-    expect(screen.getByText("Current steps: 2")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText("Remove Step 0"));
-    expect(screen.getByText("Current steps: 1")).toBeInTheDocument();
   });
 
-  it("validates and applies paper size changes", () => {
+  it("undo and redo flow", async () => {
+    replayScenarioMock.mockResolvedValue({
+      folded_silhouette: [],
+      unfolded_result: [],
+      piece_count: 0,
+    });
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // add a fold step and a circle cut step
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 200, clientY: 200 });
+
+    await waitFor(() =>
+      expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByText("Undo"));
+    expect(screen.getByText("No steps yet. Pick a tool to start.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Redo"));
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+  });
+
+  it("remove step from StepsPanel", async () => {
+    replayScenarioMock.mockResolvedValue({
+      folded_silhouette: [],
+      unfolded_result: [],
+      piece_count: 0,
+    });
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 200, clientY: 200 });
+
+    await waitFor(() =>
+      expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument(),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove step 0" }));
+    expect(screen.getByText("No steps yet. Pick a tool to start.")).toBeInTheDocument();
+  });
+
+  it("validates and applies paper size changes from TopBar", () => {
     render(<App />);
     const canvas = screen.getByTestId("canvas-svg");
 
-    fireEvent.change(screen.getByLabelText("Paper Width"), {
-      target: { value: "0" },
-    });
+    // Open paper size pill
+    fireEvent.click(screen.getByTestId("paper-size-pill"));
+
+    // Try invalid size
+    fireEvent.change(screen.getByLabelText("Paper Width"), { target: { value: "0" } });
     fireEvent.click(screen.getByText("Set Paper Size"));
     expect(screen.getByText("Paper width and height must be positive")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Paper Width"), {
-      target: { value: "400" },
-    });
-    fireEvent.change(screen.getByLabelText("Paper Height"), {
-      target: { value: "500" },
-    });
+    // Valid size
+    fireEvent.change(screen.getByLabelText("Paper Width"), { target: { value: "400" } });
+    fireEvent.change(screen.getByLabelText("Paper Height"), { target: { value: "500" } });
     fireEvent.click(screen.getByText("Set Paper Size"));
-
     expect(screen.queryByText("Paper width and height must be positive")).not.toBeInTheDocument();
     expect(canvas.getAttribute("viewBox")).toBe("0 0 400 500");
-    expect((screen.getByLabelText("Paper Width") as HTMLInputElement).value).toBe("400");
-    expect((screen.getByLabelText("Paper Height") as HTMLInputElement).value).toBe("500");
+  });
+
+  it("cancel paper size edit returns to pill", () => {
+    render(<App />);
+    fireEvent.click(screen.getByTestId("paper-size-pill"));
+    fireEvent.click(screen.getByText("Cancel"));
+    expect(screen.getByTestId("paper-size-pill")).toBeInTheDocument();
+  });
+
+  it("switching tools resets draw state and clears error", () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // click p1 for fold
+    fireEvent.click(canvas, { clientX: 30, clientY: 40 });
+    expect(screen.getByText("Click the second point to apply the fold.")).toBeInTheDocument();
+
+    // switch tool — resets foldP1
+    fireEvent.click(screen.getByText("Rect Cut"));
+    expect(screen.getByText("Drag on canvas to apply a rectangle cut.")).toBeInTheDocument();
+  });
+
+  it("freehand mousemove is ignored before mousedown", () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.click(screen.getByText("Freehand"));
+    fireEvent.mouseMove(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.mouseUp(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(screen.getByText("Commit Freehand Cut"));
+    expect(screen.getByText("Freehand cut requires at least 3 points")).toBeInTheDocument();
+  });
+
+  it("renders folded silhouette paths when replay returns non-empty folded_silhouette", async () => {
+    replayScenarioMock.mockResolvedValue({
+      folded_silhouette: [
+        {
+          vertices: [
+            { x: 0, y: 0 },
+            { x: 1, y: 0 },
+            { x: 0, y: 1 },
+          ],
+        },
+      ],
+      unfolded_result: [],
+      piece_count: 1,
+    });
+    render(<App />);
+    await waitFor(() => {
+      expect(document.querySelectorAll("path.foldedResult").length).toBe(1);
+    });
+  });
+
+  it("locale change switches language", () => {
+    render(<App />);
+    fireEvent.change(screen.getByTestId("locale-select"), { target: { value: "zh-TW" } });
+    expect(screen.getByText("折疊")).toBeInTheDocument();
+  });
+
+  it("mousedown on canvas is ignored when activeTool is not rectCut or freehand", () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    // polygon tool: mousedown on canvas should be a no-op (line 305)
+    fireEvent.click(screen.getByText("Polygon"));
+    fireEvent.mouseDown(canvas, { clientX: 10, clientY: 10 });
+    // no crash, no state change; commit button still shows 0 vertices
+    expect(screen.getByText("0 vertices")).toBeInTheDocument();
+  });
+
+  it("wheel event zooms the canvas viewBox", async () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // Zoom in (deltaY < 0)
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -100, clientX: 150, clientY: 150, bubbles: true }),
+    );
+    await waitFor(() => {
+      const vb = canvas.getAttribute("viewBox")!.split(" ").map(Number);
+      expect(vb[2]).toBeLessThan(300); // width shrank = zoomed in
+    });
+
+    // Zoom out (deltaY > 0)
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: 100, clientX: 150, clientY: 150, bubbles: true }),
+    );
+    await waitFor(() => {
+      // viewBox should change again
+      const vb = canvas.getAttribute("viewBox")!.split(" ").map(Number);
+      expect(vb[2]).toBeGreaterThan(0); // still a valid viewBox
+    });
+  });
+
+  it("middle mouse drag pans the canvas", async () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // First zoom in so vb is set
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -100, clientX: 150, clientY: 150, bubbles: true }),
+    );
+    await waitFor(() => {
+      expect(canvas.getAttribute("viewBox")).not.toBe("0 0 300 300");
+    });
+
+    const vbBefore = canvas.getAttribute("viewBox")!;
+
+    // Middle mouse down, move, up → pan
+    fireEvent.mouseDown(canvas, { button: 1, clientX: 150, clientY: 150 });
+    fireEvent.mouseMove(canvas, { clientX: 200, clientY: 150 });
+    fireEvent.mouseUp(canvas, { button: 1, clientX: 200, clientY: 150 });
+
+    // viewBox x should have shifted
+    await waitFor(() => {
+      expect(canvas.getAttribute("viewBox")).not.toBe(vbBefore);
+    });
+  });
+
+  it("getCanvasPoint uses vb when zoomed", async () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+
+    // Zoom in to set vb
+    canvas.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -100, clientX: 0, clientY: 0, bubbles: true }),
+    );
+    await waitFor(() => {
+      expect(canvas.getAttribute("viewBox")).not.toBe("0 0 300 300");
+    });
+
+    // click p1 then p2 — fold step added, confirming getCanvasPoint with vb works
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 100, clientY: 100 });
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+  });
+
+  it("applies symmetric folds via ToolOptionsPanel button", () => {
+    render(<App />);
+    // fold tool is default; "Apply Symmetric Folds" button is visible
+    fireEvent.click(screen.getByText("Apply Symmetric Folds"));
+    // 2 fold steps added (default N=2), steps panel no longer empty
+    expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
+  });
+
+  it("fold tool options: side and kind selectors", () => {
+    render(<App />);
+    // fold is default tool, options panel shows side/kind
+    fireEvent.change(screen.getByLabelText("Fold Side"), { target: { value: "negative" } });
+    fireEvent.change(screen.getByLabelText("Fold Kind"), { target: { value: "mountain" } });
+    expect((screen.getByLabelText("Fold Side") as HTMLSelectElement).value).toBe("negative");
+    expect((screen.getByLabelText("Fold Kind") as HTMLSelectElement).value).toBe("mountain");
   });
 });

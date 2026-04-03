@@ -1,3 +1,9 @@
+// Static import so Vite bundles geom_core.js and its .wasm asset at build time
+import init, {
+  wasm_preview_after_fold,
+  wasm_replay_scenario,
+  wasm_validate_scenario,
+} from "../../pkg/geom_core.js";
 import { rectToPolygon } from "./normalize";
 import type {
   CoreError,
@@ -21,20 +27,13 @@ type WasmLoader = () => Promise<WasmExports>;
 
 let cachedModule: Promise<WasmExports | null> | null = null;
 
-function resolveWasmModulePath(): string {
-  const baseHref =
-    typeof document !== "undefined"
-      ? document.baseURI
-      : typeof location !== "undefined"
-        ? location.href
-        : import.meta.url;
-  return new URL("pkg/geom_core.js", baseHref).toString();
-}
-
-const defaultWasmLoader: WasmLoader = async () => {
-  const wasmModulePath = resolveWasmModulePath();
-  return (await import(/* @vite-ignore */ wasmModulePath)) as WasmExports;
-};
+const defaultWasmLoader: WasmLoader = () =>
+  Promise.resolve({
+    default: init as WasmExports["default"],
+    wasm_validate_scenario,
+    wasm_replay_scenario,
+    wasm_preview_after_fold,
+  });
 let wasmLoader: WasmLoader = defaultWasmLoader;
 
 export function setWasmLoaderForTest(loader: WasmLoader | null): void {
@@ -73,7 +72,11 @@ export async function replayViaWasm(
 
   try {
     const coreScenario = toCoreScenario(scenario, opts.int_scale);
-    const raw = wasm.wasm_replay_scenario(coreScenario, opts) as CoreReplayResult;
+    const coreOpts: CoreReplayOptions = {
+      int_scale: BigInt(opts.int_scale),
+      simplify_epsilon: BigInt(opts.simplify_epsilon),
+    };
+    const raw = wasm.wasm_replay_scenario(coreScenario, coreOpts) as CoreReplayResult;
     return fromCoreReplayResult(raw, opts.int_scale);
   } catch {
     return null;
@@ -93,7 +96,11 @@ export async function previewViaWasm(
   try {
     const coreScenario = toCoreScenario(scenario, opts.int_scale);
     const coreFold = toCoreFoldStep(fold, opts.int_scale);
-    const raw = wasm.wasm_preview_after_fold(coreScenario, coreFold, opts) as {
+    const coreOpts: CoreReplayOptions = {
+      int_scale: BigInt(opts.int_scale),
+      simplify_epsilon: BigInt(opts.simplify_epsilon),
+    };
+    const raw = wasm.wasm_preview_after_fold(coreScenario, coreFold, coreOpts) as {
       folded_silhouette: CorePolygon[];
     };
     return {
@@ -124,7 +131,8 @@ export async function validateViaWasm(
   }
 }
 
-type CorePoint = { x: number; y: number };
+// serde_wasm_bindgen 0.6 requires BigInt for i64 fields
+type CorePoint = { x: bigint; y: bigint };
 type CorePolygon = { vertices: CorePoint[] };
 type CoreFoldStep = {
   line: { p1: CorePoint; p2: CorePoint };
@@ -137,6 +145,7 @@ type CoreScenario = {
   paper: CorePolygon;
   steps: CoreStep[];
 };
+type CoreReplayOptions = { int_scale: bigint; simplify_epsilon: bigint };
 type CoreReplayResult = {
   folded_silhouette: CorePolygon[];
   unfolded_result: CorePolygon[];
@@ -178,8 +187,8 @@ function toCorePolygon(poly: Polygon, scale: number): CorePolygon {
 
 function toCorePoint(point: Point, scale: number): CorePoint {
   return {
-    x: Math.round(point.x * scale),
-    y: Math.round(point.y * scale),
+    x: BigInt(Math.round(point.x * scale)),
+    y: BigInt(Math.round(point.y * scale)),
   };
 }
 
@@ -194,8 +203,8 @@ function fromCoreReplayResult(result: CoreReplayResult, scale: number): ReplayRe
 function fromCorePolygon(poly: CorePolygon, scale: number): Polygon {
   return {
     vertices: poly.vertices.map((point) => ({
-      x: point.x / scale,
-      y: point.y / scale,
+      x: Number(point.x) / scale,
+      y: Number(point.y) / scale,
     })),
   };
 }

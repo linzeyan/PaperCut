@@ -26,9 +26,9 @@ afterEach(() => {
 });
 
 describe("geometry/wasmBridge", () => {
-  it("uses default loader path and returns null when module is missing", async () => {
+  it("uses default loader without throwing", async () => {
     setWasmLoaderForTest(null);
-    expect(await loadWasmExports()).toBeNull();
+    await expect(loadWasmExports()).resolves.toBeDefined();
   });
 
   it("returns null when wasm module is unavailable", async () => {

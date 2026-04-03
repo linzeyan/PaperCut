@@ -117,8 +117,9 @@ fn replay_steps_succeeds_for_cut_path() {
 }
 
 #[test]
-fn apply_cut_maps_remaining_pieces_transform_depth_to_zero() {
+fn apply_cut_preserves_transform_depth() {
     let pieces = vec![LayerPiece {
+        transforms: vec![],
         polygon: square(50),
         transform_depth: 9,
     }];
@@ -134,7 +135,8 @@ fn apply_cut_maps_remaining_pieces_transform_depth_to_zero() {
     };
     let result = apply_cut(&pieces, &cut, &ReplayOptions::default()).expect("cut should pass");
     assert_eq!(result.len(), 1);
-    assert_eq!(result[0].transform_depth, 0);
+    // transform_depth is preserved through cuts so unfolding works correctly
+    assert_eq!(result[0].transform_depth, 9);
 }
 
 #[test]
@@ -188,6 +190,7 @@ fn preview_after_fold_returns_error_for_invalid_fold_line() {
 #[test]
 fn apply_cut_propagates_error_from_invalid_path() {
     let pieces = vec![LayerPiece {
+        transforms: vec![],
         polygon: square(50),
         transform_depth: 1,
     }];
@@ -203,20 +206,23 @@ fn apply_cut_propagates_error_from_invalid_path() {
 }
 
 #[test]
-fn apply_cut_validated_maps_result_with_depth_zero() {
+fn apply_cut_validated_preserves_transform_depth() {
     let pieces = vec![LayerPiece {
+        transforms: vec![],
         polygon: square(60),
         transform_depth: 7,
     }];
     let cut = CutStepI { paths: vec![] };
     let result = apply_cut_validated(&pieces, &cut, &ReplayOptions::default());
     assert_eq!(result.len(), 1);
-    assert_eq!(result[0].transform_depth, 0);
+    // transform_depth is preserved through cuts so unfolding works correctly
+    assert_eq!(result[0].transform_depth, 7);
 }
 
 #[test]
 fn apply_cut_validated_fallbacks_to_original_path_when_simplified_is_invalid() {
     let pieces = vec![LayerPiece {
+        transforms: vec![],
         polygon: square(60),
         transform_depth: 2,
     }];

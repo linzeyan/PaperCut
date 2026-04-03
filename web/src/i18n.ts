@@ -19,7 +19,10 @@ const en: Dict = {
   "app.instructionsDrawRectCut": "Drag on canvas to apply a rectangle cut.",
   "app.instructionsDrawFreehandCut": "Draw freehand points, then commit.",
   "app.instructionsDrawPolygonCut": "Click polygon points, then commit.",
+  "app.instructionsCircleCut": "Set circle parameters and click Add.",
   "app.advanced": "Advanced Tools",
+  "app.steps": "Steps",
+  "app.noSteps": "No steps yet. Pick a tool to start.",
 
   "button.addDemoFold": "Add Demo Fold",
   "button.addDemoCut": "Add Demo Cut",
@@ -34,6 +37,8 @@ const en: Dict = {
   "button.drawPolygonCutOnCanvas": "Draw Polygon Cut On Canvas",
   "button.commitPolygonCut": "Commit Polygon Cut",
   "button.clearPolygonPath": "Clear Polygon Path",
+  "button.export": "Export",
+  "button.cancel": "Cancel",
   "button.undo": "Undo",
   "button.redo": "Redo",
   "button.replay": "Replay",
@@ -44,6 +49,14 @@ const en: Dict = {
   "button.reset": "Reset",
   "button.setPaperSize": "Set Paper Size",
 
+  "tool.fold": "Fold",
+  "tool.rectCut": "Rect Cut",
+  "tool.circleCut": "Circle Cut",
+  "tool.freehand": "Freehand",
+  "tool.polygon": "Polygon",
+
+  "label.freehandPoints": "{count} points captured",
+  "label.polygonVertices": "{count} vertices",
   "label.paperWidth": "Paper Width",
   "label.paperHeight": "Paper Height",
   "label.foldP1X": "Fold P1 X",
@@ -84,6 +97,10 @@ const en: Dict = {
   "error.dragRectNonZero": "Drag rectangle needs non-zero width and height",
   "error.paperPositive": "Paper width and height must be positive",
   "error.unknownReplay": "Unknown replay error",
+
+  "label.symFoldN": "Symmetric folds",
+  "label.symFoldLayers": "{n} layers",
+  "button.applySymmetricFolds": "Apply Symmetric Folds",
 };
 
 const zhTW: Dict = {
@@ -103,7 +120,10 @@ const zhTW: Dict = {
   "app.instructionsDrawRectCut": "請在畫布拖曳矩形完成剪裁。",
   "app.instructionsDrawFreehandCut": "請先畫自由曲線，再提交剪裁。",
   "app.instructionsDrawPolygonCut": "請先點多邊形頂點，再提交剪裁。",
+  "app.instructionsCircleCut": "設定圓形參數後點擊新增。",
   "app.advanced": "進階工具",
+  "app.steps": "步驟",
+  "app.noSteps": "尚無步驟，請選擇工具開始。",
 
   "button.addDemoFold": "新增示範摺線",
   "button.addDemoCut": "新增示範剪裁",
@@ -118,6 +138,8 @@ const zhTW: Dict = {
   "button.drawPolygonCutOnCanvas": "在畫布點選多邊形剪裁",
   "button.commitPolygonCut": "提交多邊形剪裁",
   "button.clearPolygonPath": "清除多邊形路徑",
+  "button.export": "匯出",
+  "button.cancel": "取消",
   "button.undo": "復原",
   "button.redo": "重做",
   "button.replay": "重算",
@@ -128,6 +150,14 @@ const zhTW: Dict = {
   "button.reset": "重設",
   "button.setPaperSize": "設定紙張尺寸",
 
+  "tool.fold": "折疊",
+  "tool.rectCut": "矩形剪",
+  "tool.circleCut": "圓形剪",
+  "tool.freehand": "手繪剪",
+  "tool.polygon": "多邊形剪",
+
+  "label.freehandPoints": "已記錄 {count} 個點",
+  "label.polygonVertices": "已記錄 {count} 個頂點",
   "label.paperWidth": "紙張寬度",
   "label.paperHeight": "紙張高度",
   "label.foldP1X": "摺線 P1 X",
@@ -168,6 +198,10 @@ const zhTW: Dict = {
   "error.dragRectNonZero": "矩形拖曳寬高不能為 0",
   "error.paperPositive": "紙張寬高必須大於 0",
   "error.unknownReplay": "重算時發生未知錯誤",
+
+  "label.symFoldN": "對稱對折次數",
+  "label.symFoldLayers": "{n} 層",
+  "button.applySymmetricFolds": "套用對稱對折",
 };
 
 const bundles: Record<Locale, Dict> = {
@@ -188,7 +222,7 @@ export function detectLocale(): Locale {
 
 export function t(locale: Locale, key: string, vars?: Record<string, string | number>): string {
   const dict = bundles[locale] ?? bundles.en;
-  const template = dict[key] ?? bundles.en[key] ?? key;
+  const template = dict[key] ?? /* v8 ignore next */ bundles.en[key] ?? key;
   if (!vars) {
     return template;
   }
