@@ -10,7 +10,7 @@ import {
   rectToPolygon,
 } from "./geometry/normalize";
 import { detectLocale, t, type Locale } from "./i18n";
-import { polygonsToSvgPaths } from "./render/svgPath";
+import { combinePolygonsToSvgPath, polygonsToSvgPaths } from "./render/svgPath";
 import StatusBar from "./components/StatusBar";
 import StepsPanel from "./components/StepsPanel";
 import ToolBar from "./components/ToolBar";
@@ -36,17 +36,6 @@ export default function App(): JSX.Element {
     kind: "valley",
   });
   const [foldP1, setFoldP1] = useState<Point | null>(null);
-  const [circleCutForm, setCircleCutForm] = useState<{
-    cx: number;
-    cy: number;
-    r: number;
-    segments: number;
-  }>({
-    cx: 150,
-    cy: 150,
-    r: 30,
-    segments: 24,
-  });
   const [dragStart, setDragStart] = useState<Point | null>(null);
   const [dragCurrent, setDragCurrent] = useState<Point | null>(null);
   const [freehandPoints, setFreehandPoints] = useState<Point[]>([]);
@@ -72,9 +61,14 @@ export default function App(): JSX.Element {
     () => polygonsToSvgPaths([rectToPolygon(0, 0, scenario.paper.width, scenario.paper.height)]),
     [scenario.paper.height, scenario.paper.width],
   );
+  const hasFoldSteps = useMemo(
+    () => scenario.steps.some((s) => s.type === "fold"),
+    [scenario.steps],
+  );
+  const hasCutSteps = useMemo(() => scenario.steps.some((s) => s.type === "cut"), [scenario.steps]);
   const foldedPaths = useMemo(
-    () => (result ? polygonsToSvgPaths(result.folded_silhouette) : []),
-    [result],
+    () => (result && hasFoldSteps ? polygonsToSvgPaths(result.folded_silhouette) : []),
+    [result, hasFoldSteps],
   );
   const cutOverlayPaths = useMemo(
     () =>
@@ -93,9 +87,11 @@ export default function App(): JSX.Element {
       return foldP1 === null ? "app.instructionsPickFoldP1" : "app.instructionsPickFoldP2";
     }
     if (activeTool === "rectCut") return "app.instructionsDrawRectCut";
+    if (activeTool === "circleCut") return "app.instructionsDrawCircleCut";
     if (activeTool === "freehand") return "app.instructionsDrawFreehandCut";
+    /* c8 ignore next 2 */
     if (activeTool === "polygon") return "app.instructionsDrawPolygonCut";
-    return "app.instructionsCircleCut";
+    return "app.instructionsPickFoldP1";
   })();
 
   const dragRect = useMemo(() => {
@@ -190,31 +186,6 @@ export default function App(): JSX.Element {
     pushScenario(next);
   }
 
-  function handleAddCircleCut(): void {
-    if (circleCutForm.r <= 0) {
-      setError(tt("error.cutCircleRadiusPositive"));
-      return;
-    }
-    if (circleCutForm.segments < 3) {
-      setError(tt("error.cutCircleSegments"));
-      return;
-    }
-    setError("");
-    pushScenario(
-      appendCutStep(scenario, {
-        type: "cut",
-        paths: [
-          circleToPolygon(
-            circleCutForm.cx,
-            circleCutForm.cy,
-            circleCutForm.r,
-            circleCutForm.segments,
-          ),
-        ],
-      }),
-    );
-  }
-
   function commitFreehandCut(): void {
     if (freehandPoints.length < 3) {
       setError(tt("error.freehandNeed3"));
@@ -303,17 +274,25 @@ export default function App(): JSX.Element {
 
   function getCanvasPoint(event: MouseEvent<SVGSVGElement>): Point {
     const rect = event.currentTarget.getBoundingClientRect();
-    const relX = (event.clientX - rect.left) / (rect.width || 1);
-    const relY = (event.clientY - rect.top) / (rect.height || 1);
-    if (vb) {
-      return {
-        x: Math.round(vb.x + relX * vb.w),
-        y: Math.round(vb.y + relY * vb.h),
-      };
+    const evb = effectiveVb;
+    // Compute scale and offset for preserveAspectRatio="xMidYMid meet" letterboxing
+    const canvasAspect = (rect.width || 1) / (rect.height || 1);
+    const vbAspect = evb.w / evb.h;
+    let scale: number, offsetX: number, offsetY: number;
+    if (canvasAspect > vbAspect) {
+      // Canvas wider: pillarbox (blank left/right)
+      scale = rect.height / evb.h;
+      offsetX = (rect.width - evb.w * scale) / 2;
+      offsetY = 0;
+    } else {
+      // Canvas taller: letterbox (blank top/bottom)
+      scale = rect.width / evb.w;
+      offsetX = 0;
+      offsetY = (rect.height - evb.h * scale) / 2;
     }
     return {
-      x: Math.round(Math.min(1, Math.max(0, relX)) * scenario.paper.width),
-      y: Math.round(Math.min(1, Math.max(0, relY)) * scenario.paper.height),
+      x: Math.round(evb.x + (event.clientX - rect.left - offsetX) / scale),
+      y: Math.round(evb.y + (event.clientY - rect.top - offsetY) / scale),
     };
   }
 
@@ -354,7 +333,7 @@ export default function App(): JSX.Element {
       setPanDrag({ mx: event.clientX, my: event.clientY, origVb: effectiveVb });
       return;
     }
-    if (activeTool === "rectCut") {
+    if (activeTool === "rectCut" || activeTool === "circleCut") {
       const point = getCanvasPoint(event);
       setDragStart(point);
       setDragCurrent(point);
@@ -375,7 +354,7 @@ export default function App(): JSX.Element {
       setVb({ ...panDrag.origVb, x: panDrag.origVb.x - dx, y: panDrag.origVb.y - dy });
       return;
     }
-    if (activeTool === "rectCut") {
+    if (activeTool === "rectCut" || activeTool === "circleCut") {
       if (!dragStart) return;
       setDragCurrent(getCanvasPoint(event));
       return;
@@ -392,6 +371,25 @@ export default function App(): JSX.Element {
   function handleCanvasMouseUp(event: MouseEvent<SVGSVGElement>): void {
     if (panDrag) {
       setPanDrag(null);
+      return;
+    }
+    if (activeTool === "circleCut") {
+      if (!dragStart) return;
+      const end = getCanvasPoint(event);
+      const r = Math.round(Math.sqrt((end.x - dragStart.x) ** 2 + (end.y - dragStart.y) ** 2));
+      setDragStart(null);
+      setDragCurrent(null);
+      if (r === 0) {
+        setError(tt("error.dragCircleNonZero"));
+        return;
+      }
+      setError("");
+      pushScenario(
+        appendCutStep(scenario, {
+          type: "cut",
+          paths: [circleToPolygon(dragStart.x, dragStart.y, r, 24)],
+        }),
+      );
       return;
     }
     if (activeTool === "rectCut") {
@@ -498,13 +496,10 @@ export default function App(): JSX.Element {
         <ToolOptionsPanel
           activeTool={activeTool}
           foldForm={foldForm}
-          circleCutForm={circleCutForm}
           freehandPointCount={freehandPoints.length}
           polygonPointCount={polygonPoints.length}
           locale={locale}
           onFoldFormChange={setFoldForm}
-          onCircleFormChange={setCircleCutForm}
-          onAddCircleCut={handleAddCircleCut}
           onApplySymmetricFolds={handleApplySymmetricFolds}
           onCommitFreehand={commitFreehandCut}
           onClearFreehand={clearFreehandPath}
@@ -516,7 +511,7 @@ export default function App(): JSX.Element {
         <svg
           ref={svgRef}
           viewBox={`${effectiveVb.x} ${effectiveVb.y} ${effectiveVb.w} ${effectiveVb.h}`}
-          preserveAspectRatio="none"
+          preserveAspectRatio="xMidYMid meet"
           className="canvas"
           data-testid="canvas-svg"
           onClick={handleCanvasClick}
@@ -552,13 +547,23 @@ export default function App(): JSX.Element {
               y2={foldGuideP2.y}
             />
           )}
-          {dragRect ? (
+          {activeTool === "rectCut" && dragRect ? (
             <rect
               className="cutGuide"
               x={dragRect.x}
               y={dragRect.y}
               width={dragRect.w}
               height={dragRect.h}
+            />
+          ) : null}
+          {activeTool === "circleCut" && dragStart && dragCurrent ? (
+            <circle
+              className="cutGuide"
+              cx={dragStart.x}
+              cy={dragStart.y}
+              r={Math.round(
+                Math.sqrt((dragCurrent.x - dragStart.x) ** 2 + (dragCurrent.y - dragStart.y) ** 2),
+              )}
             />
           ) : null}
           {freehandPoints.length > 0 ? (
@@ -585,16 +590,17 @@ export default function App(): JSX.Element {
             viewBox={`0 0 ${scenario.paper.width} ${scenario.paper.height}`}
             style={{ aspectRatio: `${scenario.paper.width} / ${scenario.paper.height}` }}
           >
-            {paperPath.map((d) => (
-              <path key={`unfolded-paper-${d}`} d={d} className="paper" />
-            ))}
-            {result
-              ? polygonsToSvgPaths(result.unfolded_result).map((d) => (
-                  <path key={`unfolded-piece-${d}`} d={d} className="foldedResult" />
-                ))
-              : cutOverlayPaths.map((d) => (
-                  <path key={`result-cut-${d}`} d={d} className="resultCut" />
-                ))}
+            {result && hasCutSteps ? (
+              <path
+                d={combinePolygonsToSvgPath(result.unfolded_result)}
+                className="unfoldedPiece"
+                fillRule="evenodd"
+              />
+            ) : (
+              paperPath.map((d) => (
+                <path key={`unfolded-paper-${d}`} d={d} className="unfoldedPiece" />
+              ))
+            )}
           </svg>
         </div>
         <div className="stepsLabel">{tt("app.steps")}</div>

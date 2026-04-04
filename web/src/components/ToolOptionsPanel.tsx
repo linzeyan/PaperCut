@@ -7,13 +7,10 @@ import { t } from "../i18n";
 type Props = {
   activeTool: ActiveTool;
   foldForm: { side: FoldSide; kind: FoldKind };
-  circleCutForm: { cx: number; cy: number; r: number; segments: number };
   freehandPointCount: number;
   polygonPointCount: number;
   locale: Locale;
   onFoldFormChange: (form: { side: FoldSide; kind: FoldKind }) => void;
-  onCircleFormChange: (form: { cx: number; cy: number; r: number; segments: number }) => void;
-  onAddCircleCut: () => void;
   onApplySymmetricFolds: (n: number) => void;
   onCommitFreehand: () => void;
   onClearFreehand: () => void;
@@ -22,7 +19,7 @@ type Props = {
 };
 
 export default function ToolOptionsPanel(props: Props): JSX.Element {
-  const { activeTool, foldForm, circleCutForm, locale } = props;
+  const { activeTool, foldForm, locale } = props;
   const tt = (key: string, vars?: Record<string, string | number>) => t(locale, key, vars);
   const [symN, setSymN] = useState(2);
 
@@ -83,53 +80,7 @@ export default function ToolOptionsPanel(props: Props): JSX.Element {
   }
 
   if (activeTool === "circleCut") {
-    return (
-      <div className="toolOptions">
-        <label>
-          {tt("label.circleCx")}
-          <input
-            type="number"
-            value={circleCutForm.cx}
-            onChange={(e) =>
-              props.onCircleFormChange({ ...circleCutForm, cx: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          {tt("label.circleCy")}
-          <input
-            type="number"
-            value={circleCutForm.cy}
-            onChange={(e) =>
-              props.onCircleFormChange({ ...circleCutForm, cy: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          {tt("label.circleR")}
-          <input
-            type="number"
-            value={circleCutForm.r}
-            onChange={(e) =>
-              props.onCircleFormChange({ ...circleCutForm, r: Number(e.target.value) })
-            }
-          />
-        </label>
-        <label>
-          {tt("label.circleSegments")}
-          <input
-            type="number"
-            value={circleCutForm.segments}
-            onChange={(e) =>
-              props.onCircleFormChange({ ...circleCutForm, segments: Number(e.target.value) })
-            }
-          />
-        </label>
-        <button className="iconBtn" onClick={props.onAddCircleCut}>
-          {tt("button.addCircleCutFromInputs")}
-        </button>
-      </div>
-    );
+    return <div className="toolOptions" />;
   }
 
   if (activeTool === "freehand") {

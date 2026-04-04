@@ -19,7 +19,7 @@ const en: Dict = {
   "app.instructionsDrawRectCut": "Drag on canvas to apply a rectangle cut.",
   "app.instructionsDrawFreehandCut": "Draw freehand points, then commit.",
   "app.instructionsDrawPolygonCut": "Click polygon points, then commit.",
-  "app.instructionsCircleCut": "Set circle parameters and click Add.",
+  "app.instructionsDrawCircleCut": "Drag on canvas to apply a circle cut.",
   "app.advanced": "Advanced Tools",
   "app.steps": "Steps",
   "app.noSteps": "No steps yet. Pick a tool to start.",
@@ -95,6 +95,7 @@ const en: Dict = {
   "error.polygonNeed3": "Polygon cut requires at least 3 points",
   "error.polygonInvalid": "Invalid polygon path",
   "error.dragRectNonZero": "Drag rectangle needs non-zero width and height",
+  "error.dragCircleNonZero": "Circle drag radius must be non-zero",
   "error.paperPositive": "Paper width and height must be positive",
   "error.unknownReplay": "Unknown replay error",
 
@@ -120,7 +121,7 @@ const zhTW: Dict = {
   "app.instructionsDrawRectCut": "請在畫布拖曳矩形完成剪裁。",
   "app.instructionsDrawFreehandCut": "請先畫自由曲線，再提交剪裁。",
   "app.instructionsDrawPolygonCut": "請先點多邊形頂點，再提交剪裁。",
-  "app.instructionsCircleCut": "設定圓形參數後點擊新增。",
+  "app.instructionsDrawCircleCut": "請在畫布拖曳圓形完成剪裁。",
   "app.advanced": "進階工具",
   "app.steps": "步驟",
   "app.noSteps": "尚無步驟，請選擇工具開始。",
@@ -196,6 +197,7 @@ const zhTW: Dict = {
   "error.polygonNeed3": "多邊形剪裁至少需要 3 個點",
   "error.polygonInvalid": "多邊形路徑無效",
   "error.dragRectNonZero": "矩形拖曳寬高不能為 0",
+  "error.dragCircleNonZero": "圓形拖曳半徑不能為 0",
   "error.paperPositive": "紙張寬高必須大於 0",
   "error.unknownReplay": "重算時發生未知錯誤",
 

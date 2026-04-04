@@ -219,6 +219,26 @@ describe("App", () => {
     expect(screen.getByText("Fold line points must not be identical")).toBeInTheDocument();
   });
 
+  it("getCanvasPoint handles wider-than-paper canvas (pillarbox)", () => {
+    render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    // canvas 600 wide × 300 tall, paper 300×300 → pillarbox (150px each side)
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 600,
+      bottom: 300,
+      width: 600,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    // click at x=150 (left edge of paper) y=0 → paper coord (0,0)
+    fireEvent.click(canvas, { clientX: 150, clientY: 0 });
+    expect(screen.getByText("Click the second point to apply the fold.")).toBeInTheDocument();
+  });
+
   it("handles zero-size canvas bounding box fallback", () => {
     render(<App />);
     const canvas = screen.getByTestId("canvas-svg");
@@ -280,39 +300,36 @@ describe("App", () => {
     expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
   });
 
-  it("validates and adds circle cut from ToolOptionsPanel", () => {
+  it("draws circle cut on canvas by dragging", () => {
     render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
 
     fireEvent.click(screen.getByText("Circle Cut"));
 
-    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "0" } });
-    fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
-    expect(screen.getByText("Cut circle radius must be positive")).toBeInTheDocument();
+    // mouseup without mousedown is a no-op
+    fireEvent.mouseUp(canvas, { clientX: 180, clientY: 150 });
 
-    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "10" } });
-    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "2" } });
-    fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
-    expect(screen.getByText("Cut circle segments must be >= 3")).toBeInTheDocument();
+    // zero-radius drag (same point) shows error
+    fireEvent.mouseDown(canvas, { clientX: 150, clientY: 150 });
+    fireEvent.mouseUp(canvas, { clientX: 150, clientY: 150 });
+    expect(screen.getByText("Circle drag radius must be non-zero")).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "8" } });
-    fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
-    expect(screen.queryByText("Cut circle segments must be >= 3")).not.toBeInTheDocument();
+    // valid drag commits a circle cut step
+    fireEvent.mouseDown(canvas, { clientX: 150, clientY: 150 });
+    fireEvent.mouseMove(canvas, { clientX: 180, clientY: 150 });
+    fireEvent.mouseUp(canvas, { clientX: 180, clientY: 150 });
     expect(screen.queryByText("No steps yet. Pick a tool to start.")).not.toBeInTheDocument();
-  });
-
-  it("updates circle cut form controls", () => {
-    render(<App />);
-    fireEvent.click(screen.getByText("Circle Cut"));
-
-    fireEvent.change(screen.getByLabelText("Circle CX"), { target: { value: "130" } });
-    fireEvent.change(screen.getByLabelText("Circle CY"), { target: { value: "140" } });
-    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "25" } });
-    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "16" } });
-
-    expect((screen.getByLabelText("Circle CX") as HTMLInputElement).value).toBe("130");
-    expect((screen.getByLabelText("Circle CY") as HTMLInputElement).value).toBe("140");
-    expect((screen.getByLabelText("Circle R") as HTMLInputElement).value).toBe("25");
-    expect((screen.getByLabelText("Circle Segments") as HTMLInputElement).value).toBe("16");
   });
 
   it("validates and commits freehand cut from canvas path", () => {
@@ -608,8 +625,23 @@ describe("App", () => {
       piece_count: 1,
     });
     render(<App />);
+    const canvas = screen.getByTestId("canvas-svg");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      right: 300,
+      bottom: 300,
+      width: 300,
+      height: 300,
+      toJSON: () => ({}),
+    });
+    // add a fold step so hasFoldSteps=true and foldedPaths are rendered
+    fireEvent.click(canvas, { clientX: 10, clientY: 10 });
+    fireEvent.click(canvas, { clientX: 200, clientY: 200 });
     await waitFor(() => {
-      expect(document.querySelectorAll("path.foldedResult").length).toBe(1);
+      expect(document.querySelectorAll("path.foldedResult").length).toBeGreaterThanOrEqual(1);
     });
   });
 

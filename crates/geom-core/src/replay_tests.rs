@@ -13,6 +13,24 @@ fn square(size: i64) -> PolygonI {
 }
 
 #[test]
+fn apply_cut_on_current_folded_removes_area() {
+    // Cut that covers the entire paper → result is empty
+    let cut = CutStepI {
+        paths: vec![PolygonI {
+            vertices: vec![
+                PointI { x: -10, y: -10 },
+                PointI { x: 110, y: -10 },
+                PointI { x: 110, y: 110 },
+                PointI { x: -10, y: 110 },
+            ],
+        }],
+    };
+    let result = apply_cut_on_current_folded(&[square(100)], &cut, &ReplayOptions::default())
+        .expect("valid cut should succeed");
+    assert!(result.is_empty());
+}
+
+#[test]
 fn rejects_degenerate_cut_path() {
     let cut = CutStepI {
         paths: vec![PolygonI {

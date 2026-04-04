@@ -5,17 +5,12 @@ import type { FoldKind, FoldSide } from "../domain/types";
 import ToolOptionsPanel from "./ToolOptionsPanel";
 
 const foldForm = { side: "positive" as FoldSide, kind: "valley" as FoldKind };
-const circleForm = { cx: 100, cy: 100, r: 30, segments: 12 };
-
 const defaultProps = {
   foldForm,
-  circleCutForm: circleForm,
   freehandPointCount: 0,
   polygonPointCount: 0,
   locale: "en" as const,
   onFoldFormChange: vi.fn(),
-  onCircleFormChange: vi.fn(),
-  onAddCircleCut: vi.fn(),
   onApplySymmetricFolds: vi.fn(),
   onCommitFreehand: vi.fn(),
   onClearFreehand: vi.fn(),
@@ -71,33 +66,11 @@ describe("ToolOptionsPanel", () => {
     expect(container.querySelectorAll("button").length).toBe(0);
   });
 
-  it("renders circle cut inputs and add button", () => {
-    render(<ToolOptionsPanel {...defaultProps} activeTool="circleCut" />);
-    expect(screen.getByLabelText("Circle CX")).toBeInTheDocument();
-    expect(screen.getByLabelText("Circle CY")).toBeInTheDocument();
-    expect(screen.getByLabelText("Circle R")).toBeInTheDocument();
-    expect(screen.getByLabelText("Circle Segments")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Add Circle Cut From Inputs"));
-    expect(defaultProps.onAddCircleCut).toHaveBeenCalled();
-  });
-
-  it("calls onCircleFormChange when inputs change", () => {
-    const onCircleFormChange = vi.fn();
-    render(
-      <ToolOptionsPanel
-        {...defaultProps}
-        activeTool="circleCut"
-        onCircleFormChange={onCircleFormChange}
-      />,
-    );
-    fireEvent.change(screen.getByLabelText("Circle CX"), { target: { value: "50" } });
-    expect(onCircleFormChange).toHaveBeenCalledWith({ ...circleForm, cx: 50 });
-    fireEvent.change(screen.getByLabelText("Circle CY"), { target: { value: "60" } });
-    expect(onCircleFormChange).toHaveBeenCalledWith({ ...circleForm, cy: 60 });
-    fireEvent.change(screen.getByLabelText("Circle R"), { target: { value: "20" } });
-    expect(onCircleFormChange).toHaveBeenCalledWith({ ...circleForm, r: 20 });
-    fireEvent.change(screen.getByLabelText("Circle Segments"), { target: { value: "8" } });
-    expect(onCircleFormChange).toHaveBeenCalledWith({ ...circleForm, segments: 8 });
+  it("renders empty div for circleCut tool (drag mode, no form)", () => {
+    const { container } = render(<ToolOptionsPanel {...defaultProps} activeTool="circleCut" />);
+    expect(container.querySelector(".toolOptions")).toBeTruthy();
+    expect(container.querySelectorAll("button").length).toBe(0);
+    expect(container.querySelectorAll("input").length).toBe(0);
   });
 
   it("renders freehand point count and commit/clear buttons", () => {
