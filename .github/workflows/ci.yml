@@ -36,7 +36,7 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - name: Build project
-        run: make wasm-build && rm -f web/pkg/.gitignore && make web-install
+        run: make wasm-build && rm -f web/pkg/.gitignore && make web-install && rm -rf node_modules src index.html pnpm-workspace.yaml tsconfig.json vite.config.ts package.json pnpm-lock.yaml tsconfig.tsbuildinfo vitest.config.ts
 
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v3
