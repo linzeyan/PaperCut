@@ -66,8 +66,8 @@ export default function App(): JSX.Element {
     [scenario.steps],
   );
   const hasCutSteps = useMemo(() => scenario.steps.some((s) => s.type === "cut"), [scenario.steps]);
-  const foldedPaths = useMemo(
-    () => (result && hasFoldSteps ? polygonsToSvgPaths(result.folded_silhouette) : []),
+  const foldedPath = useMemo(
+    () => (result && hasFoldSteps ? combinePolygonsToSvgPath(result.folded_silhouette) : ""),
     [result, hasFoldSteps],
   );
   const cutOverlayPaths = useMemo(
@@ -538,9 +538,9 @@ export default function App(): JSX.Element {
             />
           ))}
           <g clipPath="url(#paper-clip)">
-            {foldedPaths.map((d) => (
-              <path key={`folded-live-${d}`} d={d} className="foldedResult" />
-            ))}
+            {foldedPath ? (
+              <path d={foldedPath} className="foldedResult" fillRule="nonzero" />
+            ) : null}
             {cutOverlayPaths.map((d) => (
               <path key={`cut-overlay-${d}`} d={d} className="cutOverlay" />
             ))}
