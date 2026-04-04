@@ -162,26 +162,26 @@ export default function App(): JSX.Element {
     const w = scenario.paper.width;
     const h = scenario.paper.height;
     // Alternating vertical/horizontal folds, halving each time.
-    // Verified side conventions from Rust line_side: for a downward line at x=cx,
-    // positive = left (x < cx), negative = right (x > cx). We fold the right side
-    // over the left (negative moving), and the bottom over the top (positive moving).
-    const foldDefs: Array<{
-      line: { p1: { x: number; y: number }; p2: { x: number; y: number } };
-      side: "positive" | "negative";
-    }> = [
-      { line: { p1: { x: w / 2, y: 0 }, p2: { x: w / 2, y: h } }, side: "negative" },
-      { line: { p1: { x: 0, y: h / 2 }, p2: { x: w, y: h / 2 } }, side: "positive" },
-      { line: { p1: { x: w / 4, y: 0 }, p2: { x: w / 4, y: h } }, side: "negative" },
-      { line: { p1: { x: 0, y: h / 4 }, p2: { x: w, y: h / 4 } }, side: "positive" },
-    ];
+    // Fold i (0-indexed): even = vertical at x = w/2^(i/2+1), odd = horizontal at y = h/2^((i+1)/2+1)
+    // Side conventions: vertical folds fold right→left (side=negative), horizontal fold bottom→top (side=positive).
     let next = scenario;
-    for (let i = 0; i < n && i < foldDefs.length; i++) {
-      next = appendFoldStep(next, {
-        type: "fold",
-        line: foldDefs[i].line,
-        side: foldDefs[i].side,
-        kind: "valley",
-      });
+    for (let i = 0; i < n; i++) {
+      const isVertical = i % 2 === 0;
+      const exp = Math.floor(i / 2) + 1;
+      const foldStep = isVertical
+        ? {
+            type: "fold" as const,
+            line: { p1: { x: w / 2 ** exp, y: 0 }, p2: { x: w / 2 ** exp, y: h } },
+            side: "negative" as const,
+            kind: "valley" as const,
+          }
+        : {
+            type: "fold" as const,
+            line: { p1: { x: 0, y: h / 2 ** exp }, p2: { x: w, y: h / 2 ** exp } },
+            side: "positive" as const,
+            kind: "valley" as const,
+          };
+      next = appendFoldStep(next, foldStep);
     }
     pushScenario(next);
   }
@@ -519,6 +519,11 @@ export default function App(): JSX.Element {
           onMouseMove={handleCanvasMouseMove}
           onMouseUp={handleCanvasMouseUp}
         >
+          <defs>
+            <clipPath id="paper-clip">
+              <rect x={0} y={0} width={scenario.paper.width} height={scenario.paper.height} />
+            </clipPath>
+          </defs>
           {paperPath.map((d) => (
             <path key={`paper-${d}`} d={d} className="paper" />
           ))}
@@ -532,12 +537,14 @@ export default function App(): JSX.Element {
               y2={fold.line.p2.y}
             />
           ))}
-          {foldedPaths.map((d) => (
-            <path key={`folded-live-${d}`} d={d} className="foldedResult" />
-          ))}
-          {cutOverlayPaths.map((d) => (
-            <path key={`cut-overlay-${d}`} d={d} className="cutOverlay" />
-          ))}
+          <g clipPath="url(#paper-clip)">
+            {foldedPaths.map((d) => (
+              <path key={`folded-live-${d}`} d={d} className="foldedResult" />
+            ))}
+            {cutOverlayPaths.map((d) => (
+              <path key={`cut-overlay-${d}`} d={d} className="cutOverlay" />
+            ))}
+          </g>
           {foldP1 && (
             <line
               className="foldGuide"

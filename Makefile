@@ -18,10 +18,12 @@ test:
 	@cargo test --manifest-path $(WASM_CORE_MANIFEST)
 
 web-install:
+	@command -v pnpm >/dev/null || (npm install -g pnpm)
 	@pnpm --dir web install
 	@pnpm --dir web build
 
 wasm-build:
+	@command -v wasm-pack >/dev/null || (cargo install wasm-pack)
 	@wasm-pack build crates/geom-core --target web --out-dir ../../web/pkg
 
 build: fmt lint test web-install wasm-build

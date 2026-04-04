@@ -34,12 +34,12 @@ describe("ToolOptionsPanel", () => {
     fireEvent.click(screen.getByText("Apply Symmetric Folds"));
     expect(onApply).toHaveBeenCalledWith(2);
 
-    // change N to 3 and apply
-    fireEvent.change(screen.getByRole("combobox", { name: "Symmetric folds" }), {
-      target: { value: "3" },
+    // change N to 6 and apply
+    fireEvent.change(screen.getByLabelText("Symmetric folds"), {
+      target: { value: "6" },
     });
     fireEvent.click(screen.getByText("Apply Symmetric Folds"));
-    expect(onApply).toHaveBeenCalledWith(3);
+    expect(onApply).toHaveBeenCalledWith(6);
   });
 
   it("calls onFoldFormChange when side changes", () => {

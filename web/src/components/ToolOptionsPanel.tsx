@@ -24,6 +24,7 @@ export default function ToolOptionsPanel(props: Props): JSX.Element {
   const [symN, setSymN] = useState(2);
 
   if (activeTool === "fold") {
+    const layers = 2 ** symN;
     return (
       <div className="toolOptions">
         <label>
@@ -51,18 +52,16 @@ export default function ToolOptionsPanel(props: Props): JSX.Element {
           </select>
         </label>
         <div className="symFoldDivider" />
-        <label aria-label={tt("label.symFoldN")}>
-          {tt("label.symFoldN")}
-          <select
+        <label>
+          {tt("label.symFoldN")} ({tt("label.symFoldLayers", { n: layers })})
+          <input
+            type="number"
+            min={1}
+            max={12}
             value={symN}
-            onChange={(e) => setSymN(Number(e.target.value))}
             aria-label={tt("label.symFoldN")}
-          >
-            <option value={1}>1 ({tt("label.symFoldLayers", { n: 2 })})</option>
-            <option value={2}>2 ({tt("label.symFoldLayers", { n: 4 })})</option>
-            <option value={3}>3 ({tt("label.symFoldLayers", { n: 8 })})</option>
-            <option value={4}>4 ({tt("label.symFoldLayers", { n: 16 })})</option>
-          </select>
+            onChange={(e) => setSymN(Math.max(1, Math.min(12, Number(e.target.value))))}
+          />
         </label>
         <button
           className="iconBtn"
