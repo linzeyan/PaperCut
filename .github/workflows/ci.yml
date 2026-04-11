@@ -36,12 +36,12 @@ jobs:
           targets: wasm32-unknown-unknown
 
       - name: Build project
-        run: make wasm-build && rm -f web/pkg/.gitignore && make web-install && rm -rf web/node_modules web/src web/index.html web/pnpm-workspace.yaml web/tsconfig.json web/vite.config.ts web/package.json web/pnpm-lock.yaml web/tsconfig.tsbuildinfo web/vitest.config.ts web/.nojekyll web/.prettierrc web/eslint.config.js
+        run: make wasm-build && rm -f web/pkg/.gitignore && make web-install && rm -rf web/node_modules web/src web/index.html web/pnpm-workspace.yaml web/tsconfig.json web/vite.config.ts web/package.json web/pnpm-lock.yaml web/tsconfig.tsbuildinfo web/vitest.config.ts web/.prettierrc web/eslint.config.js
 
       - name: Deploy to gh-pages
         uses: peaceiris/actions-gh-pages@v3
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./web
+          publish_dir: ./web/dist
           publish_branch: gh-pages
           force_orphan: true
