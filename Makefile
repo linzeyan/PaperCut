@@ -1,48 +1,54 @@
-WASM_CORE_MANIFEST ?= crates/geom-core/Cargo.toml
+# PaperCut — fold, cut and unfold virtual paper in the browser.
+#
+#   make setup    install tools and dependencies
+#   make run      build the geometry core and serve the app with reload
+#   make check    lint and tests; run before push
 
-.PHONY: all fmt lint test web-install wasm-build build dev clean
+SHELL := /bin/bash
+WASM  := target/wasm32-unknown-unknown/release/geom_core.wasm
 
-all: build
+LINT_RUST := 1.100
 
-fmt:
-	@pnpm --dir web format
-	@cargo fmt --manifest-path $(WASM_CORE_MANIFEST)
+.DEFAULT_GOAL := help
+.PHONY: help setup wasm build run test coverage lint fmt check clean
 
-lint:
-	@pnpm --dir web lint
-	@pnpm --dir web typecheck
-	@cargo clippy --manifest-path $(WASM_CORE_MANIFEST) -- -D warnings
+help: ## Show this help
+	@awk 'BEGIN {FS = ":.*?## "} /^[a-zA-Z0-9_-]+:.*?## / {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-test:
-	@pnpm --dir web test
-	@cargo test --manifest-path $(WASM_CORE_MANIFEST)
+setup: ## Install tools and dependencies
+	mise install
+	rustup target add wasm32-unknown-unknown
+	pnpm --dir web install --frozen-lockfile
 
-web-install:
-	@command -v pnpm >/dev/null || (npm install -g pnpm)
-	@pnpm --dir web install
-	@pnpm --dir web build
+wasm: ## Build the geometry core into web/pkg
+	cargo build -p geom-core --release --target wasm32-unknown-unknown
+	mise exec -- wasm-bindgen --target web --out-dir web/pkg $(WASM)
+	mise exec -- wasm-opt -O web/pkg/geom_core_bg.wasm -o web/pkg/geom_core_bg.wasm
 
-wasm-build:
-	@command -v wasm-pack >/dev/null || (cargo install wasm-pack)
-	@wasm-pack build crates/geom-core --target web --out-dir ../../web/pkg
+build: wasm ## Build the static site into web/dist
+	pnpm --dir web build
 
-build: fmt lint test web-install wasm-build
-
-coverage-backend:
-	@env -u RUSTC_WRAPPER cargo llvm-cov --manifest-path crates/geom-core/Cargo.toml --summary-only --quiet
-
-coverage-frontend:
-	@pnpm --dir web coverage
-
-dev:
+run: wasm ## Serve the app on http://localhost:5173 with reload
 	pnpm --dir web dev
 
-preview:
-	pnpm --dir web preview
+test: wasm ## Core tests, then web tests against the real core
+	cargo test
+	pnpm --dir web test
 
-serve:
-	pnpx serve web/dist
+coverage: wasm ## Web test coverage
+	pnpm --dir web coverage
 
-clean:
-	cargo clean --manifest-path $(WASM_CORE_MANIFEST)
-	rm -rf web/pkg
+lint: wasm ## Format, lint and type checks
+	cargo +$(LINT_RUST) fmt --check
+	cargo +$(LINT_RUST) clippy --all-targets -- -D warnings
+	pnpm --dir web lint
+	pnpm --dir web typecheck
+
+fmt: ## Format in place
+	cargo +$(LINT_RUST) fmt
+	pnpm --dir web format
+
+check: lint test ## Everything to pass before a push
+
+clean: ## Remove build output
+	rm -rf target web/pkg web/dist web/coverage

@@ -1,65 +1,16 @@
-import { describe, expect, it, vi } from "vitest";
-import type { Scenario } from "../domain/types";
-import { downloadTextFile, scenarioToJson, unfoldedPolygonsToSvg } from "./files";
+import { describe, expect, it } from "vitest";
+import { sheetToSvg } from "./files";
 
-const scenario: Scenario = {
-  version: 1,
-  paper: { width: 300, height: 300 },
-  steps: [],
-};
+describe("sheetToSvg", () => {
+  it("keeps the real paper size and leaves holes open", () => {
+    const svg = new DOMParser().parseFromString(
+      sheetToSvg("M0 0L210 0L210 297Z", { width: 210, height: 297 }),
+      "image/svg+xml",
+    ).documentElement;
 
-describe("export/files", () => {
-  it("serializes scenario to stable json", () => {
-    const json = scenarioToJson(scenario);
-    expect(json).toContain('"version": 1');
-    expect(json).toContain('"width": 300');
-  });
-
-  it("builds unfolded svg with merged path content", () => {
-    const svg = unfoldedPolygonsToSvg(
-      [
-        {
-          vertices: [
-            { x: 0, y: 0 },
-            { x: 10, y: 0 },
-            { x: 10, y: 10 },
-          ],
-        },
-      ],
-      100,
-      100,
-    );
-    expect(svg).toContain('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">');
-    expect(svg).toContain('<path d="M 0 0 L 10 0 L 10 10 Z"');
-  });
-
-  it("downloads text file via blob URL", () => {
-    const createObjectURL = vi.fn(() => "blob:test");
-    const revokeObjectURL = vi.fn();
-    Object.defineProperty(URL, "createObjectURL", {
-      value: createObjectURL,
-      configurable: true,
-      writable: true,
-    });
-    Object.defineProperty(URL, "revokeObjectURL", {
-      value: revokeObjectURL,
-      configurable: true,
-      writable: true,
-    });
-    const click = vi.fn();
-    const createElement = vi.spyOn(document, "createElement").mockImplementation(() => {
-      return {
-        href: "",
-        download: "",
-        click,
-      } as unknown as HTMLAnchorElement;
-    });
-
-    downloadTextFile("scenario.json", "application/json", "{}");
-
-    expect(createObjectURL).toHaveBeenCalledTimes(1);
-    expect(createElement).toHaveBeenCalledWith("a");
-    expect(click).toHaveBeenCalledTimes(1);
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:test");
+    expect(svg.getAttribute("width")).toBe("210mm");
+    expect(svg.getAttribute("height")).toBe("297mm");
+    expect(svg.getAttribute("viewBox")).toBe("0 0 210 297");
+    expect(svg.querySelector("path")!.getAttribute("fill-rule")).toBe("evenodd");
   });
 });

@@ -1,209 +1,139 @@
-use crate::clip;
-use crate::error::{CoreError, ErrorCode};
-use crate::fold;
-use crate::{
-    CutStepI, FoldStepI, LayerPiece, ReplayOptions, ReplayResultI, ScenarioI, State, StepI,
-    StepPreviewResultI,
-};
+use crate::paper::{self, Crease, Region};
+use crate::{MAX_LAYERS, PaperSize, Point, Polygon, Scenario, SkipReason, Skipped, Step};
 
-pub fn replay_steps(
-    paper: &crate::PolygonI,
-    steps: &[StepI],
-    opts: &ReplayOptions,
-) -> Result<State, CoreError> {
-    let mut pieces = vec![LayerPiece {
-        polygon: paper.clone(),
-        transforms: vec![],
-        transform_depth: 0,
-    }];
+#[derive(Clone)]
+pub struct Sheet {
+    pub region: Region,
+    creases: Vec<Crease>,
+}
 
-    for step in steps {
-        match step {
-            StepI::Fold(fold_step) => {
-                pieces = apply_fold(&pieces, fold_step);
-            }
-            StepI::Cut(cut_step) => {
-                pieces = apply_cut(&pieces, cut_step, opts)?;
-            }
+impl Sheet {
+    pub fn back(&self) -> bool {
+        self.creases.len() % 2 == 1
+    }
+}
+
+struct Done {
+    step: Step,
+    stack: Result<Vec<Sheet>, SkipReason>,
+}
+
+#[derive(Default)]
+pub struct Desk {
+    paper: Option<(PaperSize, Vec<Sheet>)>,
+    done: Vec<Done>,
+}
+
+impl Desk {
+    pub fn run(&mut self, scenario: &Scenario) -> (&[Sheet], Vec<Skipped>) {
+        if self.paper.as_ref().map(|(size, _)| *size) != Some(scenario.paper) {
+            self.paper = Some((scenario.paper, vec![new_sheet(scenario.paper)]));
+            self.done.clear();
         }
+        let same = self
+            .done
+            .iter()
+            .zip(&scenario.steps)
+            .take_while(|(done, step)| done.step == **step)
+            .count();
+        self.done.truncate(same);
+        for step in &scenario.steps[same..] {
+            let stack = apply(self.stack(), step);
+            self.done.push(Done {
+                step: step.clone(),
+                stack,
+            });
+        }
+        let skipped = self
+            .done
+            .iter()
+            .enumerate()
+            .filter_map(|(index, done)| {
+                let reason = *done.stack.as_ref().err()?;
+                Some(Skipped { index, reason })
+            })
+            .collect();
+        (self.stack(), skipped)
     }
 
-    Ok(State { pieces })
-}
-
-pub fn unfold_pieces_to_world(state: &State) -> Vec<crate::PolygonI> {
-    state
-        .pieces
-        .iter()
-        .map(|piece| {
-            // Reverse each fold in reverse order to map back to original paper space.
-            let mut poly = piece.polygon.clone();
-            for fold_line in piece.transforms.iter().rev() {
-                poly.vertices = poly
-                    .vertices
-                    .iter()
-                    .map(|p| crate::fold::mirror_point_across_line(*p, fold_line))
-                    .collect();
-            }
-            poly
-        })
-        .collect()
-}
-
-pub fn replay_scenario(
-    input: &ScenarioI,
-    opts: &ReplayOptions,
-) -> Result<ReplayResultI, CoreError> {
-    crate::validate_scenario(input)?;
-
-    let state = replay_steps_validated(&input.paper, &input.steps, opts);
-    let folded_silhouette: Vec<crate::PolygonI> =
-        state.pieces.iter().map(|p| p.polygon.clone()).collect();
-    let unfolded_result = unfold_pieces_to_world(&state);
-
-    Ok(ReplayResultI {
-        folded_silhouette,
-        unfolded_result,
-        piece_count: state.pieces.len(),
-    })
-}
-
-pub fn preview_after_fold(
-    base: &ScenarioI,
-    new_fold: &FoldStepI,
-    opts: &ReplayOptions,
-) -> Result<StepPreviewResultI, CoreError> {
-    let mut scenario = base.clone();
-    scenario.steps.push(StepI::Fold(new_fold.clone()));
-    let replayed = replay_scenario(&scenario, opts)?;
-
-    Ok(StepPreviewResultI {
-        folded_silhouette: replayed.folded_silhouette,
-    })
-}
-
-pub fn apply_cut_on_current_folded(
-    folded_silhouette: &[crate::PolygonI],
-    cut: &CutStepI,
-    opts: &ReplayOptions,
-) -> Result<Vec<crate::PolygonI>, CoreError> {
-    let mut simplified_paths = Vec::with_capacity(cut.paths.len());
-
-    for path in &cut.paths {
-        let simplified = clip::simplify_polygon(path, opts.simplify_epsilon);
-
-        if simplified.vertices.len() < 3 || simplified.area2() == 0 {
-            return Err(CoreError::new(
-                ErrorCode::DegeneratePolygon,
-                "Cut path must contain at least 3 non-collinear points",
-                None,
-            ));
-        }
-
-        simplified_paths.push(simplified);
+    fn stack(&self) -> &[Sheet] {
+        let latest = self.done.iter().rev().find_map(|d| d.stack.as_ref().ok());
+        let blank = self.paper.as_ref().map(|(_, stack)| stack);
+        latest.or(blank).map_or(&[], Vec::as_slice)
     }
-
-    Ok(clip::polygon_difference(
-        folded_silhouette,
-        &simplified_paths,
-    ))
 }
 
-fn apply_fold(pieces: &[LayerPiece], fold_step: &FoldStepI) -> Vec<LayerPiece> {
-    pieces
-        .iter()
-        .flat_map(|piece| fold::fold_piece(piece, &fold_step.line, fold_step.side))
-        .collect()
-}
-
-fn apply_cut(
-    pieces: &[LayerPiece],
-    cut_step: &CutStepI,
-    opts: &ReplayOptions,
-) -> Result<Vec<LayerPiece>, CoreError> {
-    // Validate cut paths once up front
-    let mut simplified_paths = Vec::with_capacity(cut_step.paths.len());
-    for path in &cut_step.paths {
-        let simplified = clip::simplify_polygon(path, opts.simplify_epsilon);
-        if simplified.vertices.len() < 3 || simplified.area2() == 0 {
-            return Err(crate::error::CoreError::new(
-                crate::error::ErrorCode::DegeneratePolygon,
-                "Cut path must contain at least 3 non-collinear points",
-                None,
-            ));
-        }
-        simplified_paths.push(simplified);
+fn new_sheet(PaperSize { width, height }: PaperSize) -> Sheet {
+    let corners = [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)];
+    Sheet {
+        region: paper::from_polygons(&[Polygon {
+            vertices: corners.map(|(x, y)| Point { x, y }).to_vec(),
+        }]),
+        creases: vec![],
     }
+}
 
-    // Cut each piece individually so transform history is preserved per-piece.
-    // Geometrically equivalent to cutting all at once since cut paths are subtracted from each region.
-    let mut result = Vec::new();
-    for piece in pieces {
-        let remaining =
-            clip::polygon_difference(std::slice::from_ref(&piece.polygon), &simplified_paths);
-        for polygon in remaining {
-            result.push(LayerPiece {
-                polygon,
-                transforms: piece.transforms.clone(),
-                transform_depth: piece.transform_depth,
+fn apply(stack: &[Sheet], step: &Step) -> Result<Vec<Sheet>, SkipReason> {
+    match step {
+        Step::Fold { line, side } => Crease::new(*line, *side)
+            .ok_or(SkipReason::Misses)
+            .and_then(|crease| fold(stack, crease)),
+        Step::Cut { paths } => cut(stack, &paper::solid(paths)),
+    }
+}
+
+fn fold(stack: &[Sheet], crease: Crease) -> Result<Vec<Sheet>, SkipReason> {
+    let mut staying = Vec::new();
+    let mut moving = Vec::new();
+    for sheet in stack {
+        let (stays, moves) = crease.split(&sheet.region);
+        if !stays.is_empty() {
+            staying.push(Sheet {
+                region: stays,
+                creases: sheet.creases.clone(),
+            });
+        }
+        if !moves.is_empty() {
+            let mut creases = sheet.creases.clone();
+            creases.push(crease);
+            moving.push(Sheet {
+                region: crease.mirror(&moves),
+                creases,
             });
         }
     }
-    Ok(result)
-}
-
-fn replay_steps_validated(paper: &crate::PolygonI, steps: &[StepI], opts: &ReplayOptions) -> State {
-    let mut pieces = vec![LayerPiece {
-        polygon: paper.clone(),
-        transforms: vec![],
-        transform_depth: 0,
-    }];
-
-    for step in steps {
-        match step {
-            StepI::Fold(fold_step) => {
-                pieces = apply_fold(&pieces, fold_step);
-            }
-            StepI::Cut(cut_step) => {
-                pieces = apply_cut_validated(&pieces, cut_step, opts);
-            }
-        }
+    if staying.is_empty() || moving.is_empty() {
+        return Err(SkipReason::Misses);
     }
-
-    State { pieces }
+    if staying.len() + moving.len() > MAX_LAYERS {
+        return Err(SkipReason::TooThick);
+    }
+    staying.extend(moving.into_iter().rev());
+    Ok(staying)
 }
 
-fn apply_cut_validated(
-    pieces: &[LayerPiece],
-    cut_step: &CutStepI,
-    opts: &ReplayOptions,
-) -> Vec<LayerPiece> {
-    let simplified_paths: Vec<crate::PolygonI> = cut_step
-        .paths
+fn cut(stack: &[Sheet], shape: &Region) -> Result<Vec<Sheet>, SkipReason> {
+    if !stack
         .iter()
-        .map(|path| {
-            let simplified = clip::simplify_polygon(path, opts.simplify_epsilon);
-            if simplified.vertices.len() >= 3 && simplified.area2() != 0 {
-                simplified
-            } else {
-                path.clone()
-            }
+        .any(|sheet| paper::overlaps(&sheet.region, shape))
+    {
+        return Err(SkipReason::Misses);
+    }
+    Ok(stack
+        .iter()
+        .map(|sheet| Sheet {
+            region: paper::subtract(&sheet.region, shape),
+            creases: sheet.creases.clone(),
         })
-        .collect();
+        .filter(|sheet| !sheet.region.is_empty())
+        .collect())
+}
 
-    // Cut each piece individually to preserve transform history.
-    pieces
-        .iter()
-        .flat_map(|piece| {
-            clip::polygon_difference(std::slice::from_ref(&piece.polygon), &simplified_paths)
-                .into_iter()
-                .map(|polygon| LayerPiece {
-                    polygon,
-                    transforms: piece.transforms.clone(),
-                    transform_depth: piece.transform_depth,
-                })
-        })
-        .collect()
+pub fn unfold(stack: &[Sheet]) -> Region {
+    paper::join(stack.iter().map(|sheet| {
+        let creases = sheet.creases.iter().rev();
+        creases.fold(sheet.region.clone(), |region, c| c.mirror(&region))
+    }))
 }
 
 #[cfg(test)]

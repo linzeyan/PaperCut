@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@11.5.3",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build && node -e \"const fs=require('node:fs');const p=require('node:path');const base=p.dirname(process.env.npm_package_json);fs.rmSync(p.join(base,'dist','pkg'),{recursive:true,force:true});fs.cpSync(p.join(base,'pkg'),p.join(base,'dist','pkg'),{recursive:true});\"",
+    "build": "tsc -b && vite build",
     "preview": "vite preview",
     "typecheck": "tsc -b",
-    "test": "vitest run --reporter=dot --silent",
-    "coverage": "vitest run --coverage --reporter=dot --silent",
-    "lint": "eslint src/ --fix --quiet",
+    "test": "vitest run",
+    "coverage": "vitest run --coverage",
+    "lint": "eslint src/ && prettier --check 'src/**/*.{ts,tsx,css,json}'",
     "format": "prettier --write 'src/**/*.{ts,tsx,css,json}' --log-level error"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
     "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.20.8",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.2",

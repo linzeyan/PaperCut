@@ -1,125 +1,91 @@
-import { useState } from "react";
-import type { ReplayResult, Scenario } from "../domain/types";
-import type { Locale } from "../i18n";
-import { t } from "../i18n";
+import { type ChangeEvent, useState } from "react";
+import { isPaperSide, MAX_PAPER, MIN_PAPER } from "../domain/scenario";
+import type { PaperSize } from "../domain/types";
+import type { Translate } from "../i18n";
 
 type Props = {
-  scenario: Scenario;
-  canUndo: boolean;
-  canRedo: boolean;
-  result: ReplayResult | null;
-  locale: Locale;
-  onUndo: () => void;
-  onRedo: () => void;
-  onReset: () => void;
-  onSetPaperSize: (width: number, height: number) => boolean;
-  onExportJson: () => void;
-  onExportSvg: () => void;
-  onLocaleChange: (locale: Locale) => void;
+  paper: PaperSize;
+  t: Translate;
+  onPaperChange: (paper: PaperSize) => void;
+  onOpen: (file: File) => void;
+  onSave: () => void;
 };
 
 export default function TopBar(props: Props): JSX.Element {
-  const [editingSize, setEditingSize] = useState(false);
-  const [sizeForm, setSizeForm] = useState({
-    width: props.scenario.paper.width,
-    height: props.scenario.paper.height,
-  });
-  const [exportOpen, setExportOpen] = useState(false);
-  const tt = (key: string) => t(props.locale, key);
+  const { paper, t } = props;
 
-  function handleSetSize() {
-    const ok = props.onSetPaperSize(sizeForm.width, sizeForm.height);
-    if (ok) setEditingSize(false);
-  }
+  const setSide = (side: keyof PaperSize) => (value: number) =>
+    props.onPaperChange({ ...paper, [side]: value });
+
+  const openFile = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) props.onOpen(file);
+  };
 
   return (
     <header className="topBar">
-      <h1>PaperCut</h1>
-      {editingSize ? (
-        <div className="paperSizeForm">
-          <input
-            type="number"
-            value={sizeForm.width}
-            min={1}
-            aria-label={tt("label.paperWidth")}
-            onChange={(e) => setSizeForm((p) => ({ ...p, width: Number(e.target.value) }))}
-          />
-          <span>×</span>
-          <input
-            type="number"
-            value={sizeForm.height}
-            min={1}
-            aria-label={tt("label.paperHeight")}
-            onChange={(e) => setSizeForm((p) => ({ ...p, height: Number(e.target.value) }))}
-          />
-          <button className="iconBtn" onClick={handleSetSize}>
-            {tt("button.setPaperSize")}
-          </button>
-          <button className="iconBtn" onClick={() => setEditingSize(false)}>
-            {tt("button.cancel")}
-          </button>
-        </div>
-      ) : (
-        <button
-          className="paperSizePill"
-          data-testid="paper-size-pill"
-          onClick={() => {
-            setSizeForm({
-              width: props.scenario.paper.width,
-              height: props.scenario.paper.height,
-            });
-            setEditingSize(true);
-          }}
-        >
-          {props.scenario.paper.width} × {props.scenario.paper.height}
-        </button>
-      )}
-      <button className="iconBtn" onClick={props.onUndo} disabled={!props.canUndo}>
-        {tt("button.undo")}
-      </button>
-      <button className="iconBtn" onClick={props.onRedo} disabled={!props.canRedo}>
-        {tt("button.redo")}
-      </button>
-      <button className="iconBtn" onClick={props.onReset}>
-        {tt("button.reset")}
-      </button>
-      <div className="topBarSpacer" />
-      <div className="exportWrap">
-        <button className="iconBtn" onClick={() => setExportOpen((p) => !p)}>
-          {tt("button.export")} ▾
-        </button>
-        {exportOpen && (
-          <div className="exportMenu">
-            <button
-              className="exportMenuItem"
-              onClick={() => {
-                props.onExportJson();
-                setExportOpen(false);
-              }}
-            >
-              {tt("button.exportScenarioJson")}
-            </button>
-            <button
-              className="exportMenuItem"
-              disabled={!props.result}
-              onClick={() => {
-                props.onExportSvg();
-                setExportOpen(false);
-              }}
-            >
-              {tt("button.exportUnfoldedSvg")}
-            </button>
-          </div>
-        )}
+      <h1>
+        <img src="./favicon.svg" alt="" width="28" height="28" />
+        {t("app.name")}
+      </h1>
+      <div className="paperSize">
+        <span>{t("paper.label")}</span>
+        <SideInput
+          key={`w${paper.width}`}
+          label={t("paper.width")}
+          value={paper.width}
+          onCommit={setSide("width")}
+        />
+        <span aria-hidden="true">×</span>
+        <SideInput
+          key={`h${paper.height}`}
+          label={t("paper.height")}
+          value={paper.height}
+          onCommit={setSide("height")}
+        />
+        <span aria-hidden="true">mm</span>
       </div>
-      <select
-        value={props.locale}
-        onChange={(e) => props.onLocaleChange(e.target.value as Locale)}
-        data-testid="locale-select"
-      >
-        <option value="en">EN</option>
-        <option value="zh-TW">繁中</option>
-      </select>
+      <div className="topBarEnd">
+        <label className="button quiet">
+          {t("action.open")}
+          <input
+            type="file"
+            accept=".json,application/json"
+            className="visuallyHidden"
+            onChange={openFile}
+          />
+        </label>
+        <button type="button" className="button quiet" onClick={props.onSave}>
+          {t("action.save")}
+        </button>
+      </div>
     </header>
+  );
+}
+
+type SideInputProps = { label: string; value: number; onCommit: (value: number) => void };
+
+function SideInput({ label, value, onCommit }: SideInputProps): JSX.Element {
+  const [text, setText] = useState(String(value));
+
+  const commit = (): void => {
+    const next = Number(text);
+    if (!isPaperSide(next)) setText(String(value));
+    else if (next !== value) onCommit(next);
+  };
+
+  return (
+    <input
+      type="number"
+      inputMode="numeric"
+      min={MIN_PAPER}
+      max={MAX_PAPER}
+      aria-label={label}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => event.key === "Enter" && commit()}
+    />
   );
 }

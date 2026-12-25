@@ -1,255 +1,253 @@
-use super::*;
-use crate::{FoldKind, FoldLineI, FoldSide, PointI, PolygonI};
+use super::{Desk, Sheet, unfold};
+use crate::paper::Region;
+use crate::{
+    Line, MAX_LAYERS, PaperSize, Point, Polygon, Scenario, Side, SkipReason, Skipped, Step,
+};
 
-fn square(size: i64) -> PolygonI {
-    PolygonI {
-        vertices: vec![
-            PointI { x: 0, y: 0 },
-            PointI { x: size, y: 0 },
-            PointI { x: size, y: size },
-            PointI { x: 0, y: size },
-        ],
+const SIZE: f64 = 100.0;
+
+fn p(x: f64, y: f64) -> Point {
+    Point { x, y }
+}
+
+fn scenario(steps: Vec<Step>) -> Scenario {
+    Scenario {
+        paper: PaperSize {
+            width: SIZE,
+            height: SIZE,
+        },
+        steps,
+    }
+}
+
+struct Outcome {
+    layers: Vec<Sheet>,
+    unfolded: Region,
+    skipped: Vec<Skipped>,
+}
+
+fn replay(scenario: &Scenario) -> Outcome {
+    let mut desk = Desk::default();
+    let (stack, skipped) = desk.run(scenario);
+    Outcome {
+        layers: stack.to_vec(),
+        unfolded: unfold(stack),
+        skipped,
+    }
+}
+
+fn fold(p1: Point, p2: Point, x: f64, y: f64) -> Step {
+    let cross = (p2.x - p1.x) * (y - p1.y) - (p2.y - p1.y) * (x - p1.x);
+    Step::Fold {
+        line: Line { p1, p2 },
+        side: if cross > 0.0 {
+            Side::Positive
+        } else {
+            Side::Negative
+        },
+    }
+}
+
+fn right_over_left() -> Step {
+    fold(p(50.0, 0.0), p(50.0, SIZE), 90.0, 50.0)
+}
+
+fn rect(x: f64, y: f64, w: f64, h: f64) -> Step {
+    Step::Cut {
+        paths: vec![Polygon {
+            vertices: vec![p(x, y), p(x + w, y), p(x + w, y + h), p(x, y + h)],
+        }],
+    }
+}
+
+fn radial_folds(sectors: usize) -> Vec<Step> {
+    let c = SIZE / 2.0;
+    let at = |deg: f64| {
+        let (sin, cos) = deg.to_radians().sin_cos();
+        p(c + 1000.0 * cos, c - 1000.0 * sin)
+    };
+    let ray = |deg: f64, side: f64| fold(p(c, c), at(deg), at(side).x, at(side).y);
+    let step = 180.0 / sectors as f64;
+    let mut steps = vec![ray(90.0, 0.0)];
+    for i in (1..sectors).rev() {
+        let edge = 90.0 + step * i as f64;
+        steps.push(ray(edge, edge + step / 2.0));
+    }
+    steps
+}
+
+fn area(region: &Region) -> f64 {
+    region.iter().map(clipper2_rust::area).sum::<f64>() / 1e6
+}
+
+fn covered(region: &Region, x: f64, y: f64) -> bool {
+    let (x, y) = (x * 1000.0, y * 1000.0);
+    let mut inside = false;
+    for ring in region {
+        for (a, b) in ring.iter().zip(ring.iter().cycle().skip(1)) {
+            let (ax, ay, bx, by) = (a.x as f64, a.y as f64, b.x as f64, b.y as f64);
+            if (ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+#[test]
+fn unfolding_uncut_paper_gives_back_one_clean_sheet() {
+    for sectors in [1, 2, 4, 5, 6, 8] {
+        let result = replay(&scenario(radial_folds(sectors)));
+        assert_eq!(result.layers.len() % (2 * sectors), 0, "{sectors} sectors");
+        assert_eq!(result.unfolded.len(), 1, "crease seams left in {sectors}");
+        let lost = SIZE * SIZE - area(&result.unfolded);
+        assert!(lost.abs() < 0.5, "{sectors} sectors lost {lost} mm²");
     }
 }
 
 #[test]
-fn apply_cut_on_current_folded_removes_area() {
-    // Cut that covers the entire paper → result is empty
-    let cut = CutStepI {
-        paths: vec![PolygonI {
-            vertices: vec![
-                PointI { x: -10, y: -10 },
-                PointI { x: 110, y: -10 },
-                PointI { x: 110, y: 110 },
-                PointI { x: -10, y: 110 },
-            ],
-        }],
-    };
-    let result = apply_cut_on_current_folded(&[square(100)], &cut, &ReplayOptions::default())
-        .expect("valid cut should succeed");
-    assert!(result.is_empty());
+fn a_cut_across_the_crease_unfolds_into_one_mirrored_hole() {
+    let result = replay(&scenario(vec![
+        right_over_left(),
+        rect(40.0, 40.0, 30.0, 20.0),
+    ]));
+    assert_eq!(result.unfolded.len(), 2, "sheet plus exactly one hole");
+    assert!((area(&result.unfolded) - (SIZE * SIZE - 400.0)).abs() < 0.1);
+    for (x, y) in [(41.0, 50.0), (50.0, 50.0), (59.0, 50.0)] {
+        assert!(!covered(&result.unfolded, x, y));
+    }
+    assert!(covered(&result.unfolded, 61.0, 50.0));
 }
 
 #[test]
-fn rejects_degenerate_cut_path() {
-    let cut = CutStepI {
-        paths: vec![PolygonI {
-            vertices: vec![PointI { x: 0, y: 0 }, PointI { x: 10, y: 0 }],
-        }],
-    };
-    let err = apply_cut_on_current_folded(&[square(100)], &cut, &ReplayOptions::default())
-        .expect_err("should reject degenerate cut path");
-    assert_eq!(err.code, ErrorCode::DegeneratePolygon);
+fn a_cut_on_a_wedge_repeats_around_the_centre() {
+    let mut steps = radial_folds(6);
+    steps.push(rect(44.0, 10.0, 4.0, 4.0));
+    let result = replay(&scenario(steps));
+    assert_eq!(result.unfolded.len(), 1 + 12);
+    assert!((area(&result.unfolded) - (SIZE * SIZE - 12.0 * 16.0)).abs() < 0.5);
 }
 
 #[test]
-fn preview_after_fold_replays_with_one_extra_step() {
-    let base = ScenarioI {
-        version: 1,
-        paper: square(100),
-        steps: vec![],
-    };
-    let fold = FoldStepI {
-        line: FoldLineI {
-            p1: PointI { x: 50, y: -10 },
-            p2: PointI { x: 50, y: 120 },
-        },
-        side: FoldSide::Positive,
-        kind: FoldKind::Valley,
-    };
-
-    let preview =
-        preview_after_fold(&base, &fold, &ReplayOptions::default()).expect("preview should pass");
-    assert!(!preview.folded_silhouette.is_empty());
+fn later_steps_treat_an_earlier_hole_as_missing_paper() {
+    let result = replay(&scenario(vec![
+        rect(20.0, 20.0, 20.0, 20.0),
+        rect(30.0, 30.0, 20.0, 20.0),
+        right_over_left(),
+        rect(5.0, 5.0, 5.0, 5.0),
+    ]));
+    let removed = 400.0 + 400.0 - 100.0 + 2.0 * 25.0;
+    assert!((area(&result.unfolded) - (SIZE * SIZE - removed)).abs() < 0.1);
+    assert!(!covered(&result.layers[0].region, 25.0, 25.0));
+    assert!(covered(&result.layers[1].region, 25.0, 25.0));
 }
 
 #[test]
-fn replay_steps_applies_cut_and_fold() {
-    let scenario = ScenarioI {
-        version: 1,
-        paper: square(100),
-        steps: vec![
-            StepI::Fold(FoldStepI {
-                line: FoldLineI {
-                    p1: PointI { x: 50, y: -10 },
-                    p2: PointI { x: 50, y: 120 },
-                },
-                side: FoldSide::Positive,
-                kind: FoldKind::Mountain,
-            }),
-            StepI::Cut(CutStepI {
-                paths: vec![PolygonI {
-                    vertices: vec![
-                        PointI { x: 200, y: 200 },
-                        PointI { x: 220, y: 200 },
-                        PointI { x: 220, y: 220 },
-                        PointI { x: 200, y: 220 },
-                    ],
-                }],
-            }),
-        ],
-    };
-
-    let replayed =
-        replay_scenario(&scenario, &ReplayOptions::default()).expect("replay should pass");
-    assert_eq!(replayed.folded_silhouette.len(), replayed.piece_count);
-    assert_eq!(replayed.unfolded_result.len(), replayed.piece_count);
-}
-
-#[test]
-fn replay_steps_succeeds_for_fold_path() {
-    let state = replay_steps(
-        &square(100),
-        &[StepI::Fold(FoldStepI {
-            line: FoldLineI {
-                p1: PointI { x: 50, y: -10 },
-                p2: PointI { x: 50, y: 120 },
-            },
-            side: FoldSide::Positive,
-            kind: FoldKind::Valley,
-        })],
-        &ReplayOptions::default(),
-    )
-    .expect("replay_steps fold path should pass");
-    assert!(!state.pieces.is_empty());
-}
-
-#[test]
-fn replay_steps_succeeds_for_cut_path() {
-    let state = replay_steps(
-        &square(100),
-        &[StepI::Cut(CutStepI {
-            paths: vec![PolygonI {
-                vertices: vec![
-                    PointI { x: 200, y: 200 },
-                    PointI { x: 220, y: 200 },
-                    PointI { x: 220, y: 220 },
-                    PointI { x: 200, y: 220 },
-                ],
-            }],
-        })],
-        &ReplayOptions::default(),
-    )
-    .expect("replay_steps cut path should pass");
-    assert!(!state.pieces.is_empty());
-}
-
-#[test]
-fn apply_cut_preserves_transform_depth() {
-    let pieces = vec![LayerPiece {
-        transforms: vec![],
-        polygon: square(50),
-        transform_depth: 9,
-    }];
-    let cut = CutStepI {
-        paths: vec![PolygonI {
-            vertices: vec![
-                PointI { x: 100, y: 100 },
-                PointI { x: 120, y: 100 },
-                PointI { x: 120, y: 120 },
-                PointI { x: 100, y: 120 },
-            ],
-        }],
-    };
-    let result = apply_cut(&pieces, &cut, &ReplayOptions::default()).expect("cut should pass");
-    assert_eq!(result.len(), 1);
-    // transform_depth is preserved through cuts so unfolding works correctly
-    assert_eq!(result[0].transform_depth, 9);
-}
-
-#[test]
-fn replay_steps_returns_error_on_degenerate_cut() {
-    let result = replay_steps(
-        &square(100),
-        &[StepI::Cut(CutStepI {
-            paths: vec![PolygonI {
-                vertices: vec![PointI { x: 0, y: 0 }, PointI { x: 1, y: 1 }],
-            }],
-        })],
-        &ReplayOptions::default(),
+fn a_flap_lands_on_top_and_shows_its_back() {
+    let quarter = fold(p(25.0, 0.0), p(25.0, SIZE), 0.0, 50.0);
+    let result = replay(&scenario(vec![quarter.clone()]));
+    assert_eq!(
+        result.layers.iter().map(|l| l.back()).collect::<Vec<_>>(),
+        [false, true]
     );
-    let err = result.expect_err("replay_steps should reject degenerate cut");
-    assert_eq!(err.code, ErrorCode::DegeneratePolygon);
+    assert!(covered(&result.layers[1].region, 40.0, 50.0));
+    let twice = replay(&scenario(vec![
+        quarter,
+        fold(p(0.0, 50.0), p(SIZE, 50.0), 50.0, 90.0),
+    ]));
+    assert_eq!(
+        twice.layers.iter().map(|l| l.back()).collect::<Vec<_>>(),
+        [false, true, false, true],
+        "the turned-over half must be stacked in reverse"
+    );
 }
 
 #[test]
-fn replay_scenario_returns_validation_error() {
-    let scenario = ScenarioI {
-        version: 2,
-        paper: square(100),
-        steps: vec![],
-    };
-    let err = replay_scenario(&scenario, &ReplayOptions::default())
-        .expect_err("invalid version should fail validation");
-    assert_eq!(err.code, ErrorCode::InternalGeometryError);
+fn the_hull_covers_a_flap_that_sticks_out_past_the_paper_edge() {
+    let result = crate::replay(&scenario(vec![fold(
+        p(30.0, 0.0),
+        p(30.0, SIZE),
+        90.0,
+        50.0,
+    )]));
+    let left = result.hull.iter().map(|v| v.x).fold(f64::MAX, f64::min);
+    assert_eq!(left, -40.0);
+    assert_eq!(result.hull.len(), 4);
+    assert!(result.layers[1].path.contains("-40.000 "));
 }
 
 #[test]
-fn preview_after_fold_returns_error_for_invalid_fold_line() {
-    let base = ScenarioI {
-        version: 1,
-        paper: square(100),
-        steps: vec![],
-    };
-    let invalid_fold = FoldStepI {
-        line: FoldLineI {
-            p1: PointI { x: 10, y: 10 },
-            p2: PointI { x: 10, y: 10 },
-        },
-        side: FoldSide::Positive,
-        kind: FoldKind::Valley,
-    };
-
-    let err = preview_after_fold(&base, &invalid_fold, &ReplayOptions::default())
-        .expect_err("preview should fail for invalid fold line");
-    assert_eq!(err.code, ErrorCode::InvalidFoldLine);
+fn reusing_the_desk_gives_the_same_result_as_starting_over() {
+    let folds = radial_folds(4);
+    let with = |extra: &[Step]| scenario([&folds[..], extra].concat());
+    let mut desk = Desk::default();
+    let sequence = [
+        with(&[rect(40.0, 10.0, 5.0, 5.0)]),
+        with(&[rect(42.0, 10.0, 5.0, 5.0)]),
+        with(&[rect(150.0, 10.0, 5.0, 5.0), rect(42.0, 20.0, 5.0, 5.0)]),
+        with(&[]),
+        scenario(vec![rect(40.0, 10.0, 5.0, 5.0)]),
+    ];
+    for scenario in &sequence {
+        let (stack, skipped) = desk.run(scenario);
+        let fresh = replay(scenario);
+        assert_eq!(unfold(stack), fresh.unfolded);
+        assert_eq!(skipped, fresh.skipped);
+    }
 }
 
 #[test]
-fn apply_cut_propagates_error_from_invalid_path() {
-    let pieces = vec![LayerPiece {
-        transforms: vec![],
-        polygon: square(50),
-        transform_depth: 1,
-    }];
-    let cut = CutStepI {
-        paths: vec![PolygonI {
-            vertices: vec![PointI { x: 0, y: 0 }, PointI { x: 1, y: 1 }],
-        }],
-    };
-
-    let err = apply_cut(&pieces, &cut, &ReplayOptions::default())
-        .expect_err("apply_cut should reject degenerate path");
-    assert_eq!(err.code, ErrorCode::DegeneratePolygon);
+fn steps_that_miss_the_paper_are_reported_and_change_nothing() {
+    let outside = fold(p(200.0, 0.0), p(200.0, SIZE), 0.0, 0.0);
+    let point = fold(p(5.0, 5.0), p(5.0, 5.0), 0.0, 0.0);
+    let result = replay(&scenario(vec![
+        outside,
+        rect(150.0, 0.0, 10.0, 10.0),
+        point,
+        right_over_left(),
+    ]));
+    let skipped: Vec<_> = result.skipped.iter().map(|s| (s.index, s.reason)).collect();
+    assert_eq!(
+        skipped,
+        [0, 1, 2].map(|index| (index, SkipReason::Misses)),
+        "a fold that turns the whole sheet over must not count"
+    );
+    assert_eq!(result.layers.len(), 2);
 }
 
 #[test]
-fn apply_cut_validated_preserves_transform_depth() {
-    let pieces = vec![LayerPiece {
-        transforms: vec![],
-        polygon: square(60),
-        transform_depth: 7,
-    }];
-    let cut = CutStepI { paths: vec![] };
-    let result = apply_cut_validated(&pieces, &cut, &ReplayOptions::default());
-    assert_eq!(result.len(), 1);
-    // transform_depth is preserved through cuts so unfolding works correctly
-    assert_eq!(result[0].transform_depth, 7);
+fn folding_stops_before_the_stack_gets_too_thick() {
+    let mut width = SIZE;
+    let folds = (0..10)
+        .map(|_| {
+            width /= 2.0;
+            fold(p(width, 0.0), p(width, SIZE), SIZE * 2.0, 0.0)
+        })
+        .collect();
+    let result = replay(&scenario(folds));
+    assert_eq!(result.layers.len(), MAX_LAYERS);
+    assert_eq!(result.skipped[0].reason, SkipReason::TooThick);
+    assert_eq!(result.skipped.len(), 3);
 }
 
 #[test]
-fn apply_cut_validated_fallbacks_to_original_path_when_simplified_is_invalid() {
-    let pieces = vec![LayerPiece {
-        transforms: vec![],
-        polygon: square(60),
-        transform_depth: 2,
-    }];
-    let cut = CutStepI {
-        paths: vec![PolygonI {
-            vertices: vec![PointI { x: 0, y: 0 }, PointI { x: 1, y: 1 }],
-        }],
-    };
+fn a_self_crossing_outline_removes_everything_it_encloses() {
+    let star = (0..5)
+        .map(|i| {
+            let (sin, cos) = (f64::from(i) * 144.0).to_radians().sin_cos();
+            p(50.0 + 30.0 * cos, 50.0 + 30.0 * sin)
+        })
+        .collect();
+    let result = replay(&scenario(vec![Step::Cut {
+        paths: vec![Polygon { vertices: star }],
+    }]));
+    assert!(!covered(&result.unfolded, 50.0, 50.0));
+    assert_eq!(result.unfolded.len(), 2);
+}
 
-    let result = apply_cut_validated(&pieces, &cut, &ReplayOptions::default());
-    assert!(!result.is_empty());
+#[test]
+fn cutting_everything_away_leaves_nothing() {
+    let result = replay(&scenario(vec![rect(-10.0, -10.0, 200.0, 200.0)]));
+    assert!(result.layers.is_empty());
+    assert!(result.unfolded.is_empty());
 }
