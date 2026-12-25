@@ -43,8 +43,10 @@ const en = {
   "hint.circle": "Drag outwards from the centre of the circle.",
 
   "preset.label": "Ready-made folds",
-  "preset.halves": "Half folds",
-  "preset.halves.n": "Half folds: {n}",
+  "preset.rectangle": "Straight halves",
+  "preset.rectangle.n": "Straight halves: {n}",
+  "preset.triangle": "Diagonal halves",
+  "preset.triangle.n": "Diagonal halves: {n}",
   "preset.petals": "Petals",
   "preset.petals.n": "{n} petals",
 
@@ -107,9 +109,11 @@ const zhTW: Record<MessageKey, string> = {
   "hint.circle": "從圓心往外拖，放開就剪下。",
 
   "preset.label": "常用摺法",
-  "preset.halves": "對摺次數",
-  "preset.halves.n": "對摺 {n} 次",
-  "preset.petals": "花瓣數",
+  "preset.rectangle": "方形對摺",
+  "preset.rectangle.n": "方形對摺 {n} 次",
+  "preset.triangle": "三角對摺",
+  "preset.triangle.n": "三角對摺 {n} 次",
+  "preset.petals": "花瓣",
   "preset.petals.n": "{n} 瓣",
 
   "steps.label": "步驟",

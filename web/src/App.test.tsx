@@ -69,18 +69,47 @@ describe("App", () => {
     expect(screen.getByRole("status")).toHaveTextContent("does not cross the paper");
   });
 
-  it("folds in half as many times as asked", async () => {
+  it("folds in half as many times as asked, straight or diagonally", async () => {
     render(<App />);
-    await userEvent.click(button("Half folds: 6"));
-    expect(steps()).toHaveLength(6);
+    const corners = (): number => folded().querySelectorAll(".grip").length / 2;
+    await userEvent.click(button("Straight halves: 6"));
     expect(folded().querySelectorAll(".layer")).toHaveLength(64);
+    expect(corners()).toBe(4);
+
+    await userEvent.click(button("Diagonal halves"));
+    await userEvent.click(button("Diagonal halves: 6"));
+    expect(folded().querySelectorAll(".layer")).toHaveLength(64);
+    expect(corners()).toBe(3);
   });
 
-  it("starts from a ready-made fold with the scissors in hand", async () => {
+  it("offers diagonal halves only for a square sheet, where the edges meet", async () => {
     render(<App />);
+    await userEvent.click(button("Diagonal halves"));
+    const width = screen.getByLabelText("Paper width in millimetres");
+    await userEvent.clear(width);
+    await userEvent.type(width, "200{Enter}");
+    expect(screen.queryByRole("button", { name: "Diagonal halves" })).toBeNull();
+    expect(button("Straight halves")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("goes on folding by hand after a ready-made fold", async () => {
+    render(<App />);
+    await userEvent.click(button("Line fold"));
+    await userEvent.click(button("Petals"));
     await userEvent.click(button("4 petals"));
     expect(steps()).toEqual(["1Fold", "2Fold", "3Fold"]);
-    expect(button("Freehand")).toHaveAttribute("aria-pressed", "true");
+    expect(button("Line fold")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("status")).toHaveTextContent("Draw a line");
+
+    await userEvent.click(button("6 petals"));
+    expect(screen.getByRole("status")).toHaveTextContent("Draw a line");
+
+    drag([-50, 60], [350, 60]);
+    expect(steps()).toHaveLength(5);
+    expect(screen.getByRole("status")).toHaveTextContent("Draw a line");
+
+    await userEvent.click(button("4 petals"));
+    expect(screen.getByRole("status")).toHaveTextContent("Undo brings the previous work back");
   });
 
   it("closes a polygon on its first point or with the button", async () => {
@@ -169,11 +198,11 @@ describe("App", () => {
   it("switches language and keeps it", async () => {
     const first = render(<App />);
     await userEvent.selectOptions(screen.getByLabelText("Language"), "zh-TW");
-    expect(button("4 瓣")).toBeInTheDocument();
+    expect(button("方形對摺 4 次")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("zh-TW");
     first.unmount();
     render(<App />);
-    expect(button("4 瓣")).toBeInTheDocument();
+    expect(button("方形對摺 4 次")).toBeInTheDocument();
   });
 
   it("points to the SVG when the browser cannot draw the picture", async () => {

@@ -98,17 +98,15 @@ function PresetIcon({ wedge, creases = "" }: { wedge: string; creases?: string }
   );
 }
 
-const HALVES = [
-  "M0 0H18V36H0Z",
-  "M0 0H18V18H0Z",
-  "M18 18V0H0Z",
-  "M18 18V0L9 9Z",
-  "M18 18V9H9Z",
-  "M18 18V9L13.5 13.5Z",
-];
+const RECTANGLES = ["18V36", "18V18", "18V9", "9V9", "9V4.5", "4.5V4.5"];
+const TRIANGLES = ["36V36", "36L18 18", "18V18", "18L9 9", "9V9", "9L4.5 4.5"];
 
-export const HalvesIcon = ({ n }: { n: number }): JSX.Element => (
-  <PresetIcon wedge={HALVES[n - 1]} />
+export const RectangleIcon = ({ n }: { n: number }): JSX.Element => (
+  <PresetIcon wedge={`M0 0H${RECTANGLES[n - 1]}H0Z`} />
+);
+
+export const TriangleIcon = ({ n }: { n: number }): JSX.Element => (
+  <PresetIcon wedge={`M0 0H${TRIANGLES[n - 1]}Z`} />
 );
 
 export function PetalsIcon({ n }: { n: number }): JSX.Element {

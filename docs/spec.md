@@ -8,7 +8,8 @@ the browser; there is no backend.
 1. Fold, as often as wanted and in any order:
    - drag any spot of the paper to where it should land;
    - draw a line across the paper, and it folds along that line on release;
-   - or start from a ready-made fold: one to six half folds, or 4, 5, 6 or 8 petals.
+   - or start from a ready-made fold: one to six straight halves, one to six diagonal halves, or 4,
+     5, 6 or 8 petals. The fold tool stays in hand, so folding can go on from there.
 2. Cut: draw freehand, click a polygon, or drag a rectangle or a circle. The cut happens when the
    pointer is released, or when the polygon is closed.
 3. Watch both halves of the window: the folded paper on the left and the unfolded sheet on the
@@ -26,9 +27,9 @@ bottom. Starting a new sheet, changing the paper size and opening a file can be 
   points; the half that holds `from` moves, lands on top and shows its back.
 - Drawing a line folds the side that does not hold the centre of gravity of the folded outline, so
   the small part moves.
-- Half folds on a square sheet go side to side twice, then corner to corner, and from there halve
-  the triangle every time. Any other sheet is halved across its longer side, after a first fold
-  down the middle. Each half fold doubles the copies of a cut.
+- Straight halves fold down the middle first, then always across the longer side, so the paper
+  stays a square or a rectangle. Diagonal halves fold corner to corner and then halve the triangle
+  every time; they need a square sheet. Each half fold doubles the copies of a cut.
 - A fold that would move all of the paper, or none of it, is refused with a message. So is a fold
   that would make more than 128 layers.
 - A cut goes through all layers. A cut that touches no paper is refused with a message.

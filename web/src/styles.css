@@ -148,7 +148,8 @@ h2 {
 
 .button:active:not(:disabled),
 .tool:active,
-.preset:active {
+.preset:active,
+.presetKind:active {
   scale: 0.96;
 }
 
@@ -172,7 +173,8 @@ h2 {
   }
 
   .tool:hover,
-  .preset:hover {
+  .preset:hover,
+  .presetKind:hover {
     background: rgb(255 255 255 / 0.6);
   }
 }
@@ -405,23 +407,36 @@ footer select {
 
 .presets {
   flex-direction: column;
-  align-items: stretch;
-  width: fit-content;
-  max-width: 100%;
-  margin-inline: auto;
 }
 
-.presetRow {
+.presetKinds,
+.presetCounts {
   display: flex;
-  align-items: center;
+  justify-content: center;
+  max-width: 100%;
   gap: 2px;
 }
 
-.presetRow > span {
-  flex: none;
-  width: 72px;
+.presetKind {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
   color: var(--ink-soft);
-  font-size: 13px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition-property: background-color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease);
+}
+
+.presetKind[aria-pressed="true"] {
+  background: #fff;
+  box-shadow: var(--ring);
+  color: var(--ink);
 }
 
 .preset {
@@ -631,20 +646,6 @@ footer a {
     flex: 1;
     min-width: 0;
     padding-inline: 2px;
-  }
-
-  .presetRow > span {
-    width: 62px;
-  }
-
-  .preset {
-    flex: 0 1 52px;
-    gap: 4px;
-  }
-
-  .presetIcon {
-    width: 24px;
-    height: 24px;
   }
 
   footer {

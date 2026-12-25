@@ -24,24 +24,7 @@ export function foldAlong(from: Point, to: Point, hull: Point[]): FoldStep {
   return creaseThrough(from, direction, { x: 2 * from.x - middle.x, y: 2 * from.y - middle.y });
 }
 
-export function halfFolds(paper: PaperSize, times: number): FoldStep[] {
-  return paper.width === paper.height ? triangleFolds(paper, times) : rectangleFolds(paper, times);
-}
-
-function triangleFolds(paper: PaperSize, times: number): FoldStep[] {
-  const steps = radialFolds(paper, 2 ** (Math.min(times, 3) - 1));
-  const tip = { x: paper.width / 2, y: paper.height / 2 };
-  let square = { x: tip.x, y: 0 };
-  let far = { x: 0, y: 0 };
-  while (steps.length < times) {
-    const middle = midpoint(tip, far);
-    steps.push(creaseThrough(middle, { x: square.x - middle.x, y: square.y - middle.y }, far));
-    [square, far] = [middle, square];
-  }
-  return steps;
-}
-
-function rectangleFolds({ width, height }: PaperSize, times: number): FoldStep[] {
+export function rectangleFolds({ width, height }: PaperSize, times: number): FoldStep[] {
   return Array.from({ length: times }, (_, i) => {
     if (i === 0 || width > height) {
       width /= 2;
@@ -50,6 +33,19 @@ function rectangleFolds({ width, height }: PaperSize, times: number): FoldStep[]
     height /= 2;
     return creaseThrough({ x: 0, y: height }, { x: 1, y: 0 }, { x: 0, y: height * 2 });
   });
+}
+
+export function triangleFolds({ width: side }: PaperSize, times: number): FoldStep[] {
+  const tip = { x: 0, y: 0 };
+  let square = { x: side, y: 0 };
+  let far = { x: side, y: side };
+  const steps = [creaseThrough(tip, far, { x: 0, y: side })];
+  while (steps.length < times) {
+    const middle = midpoint(tip, far);
+    steps.push(creaseThrough(middle, { x: square.x - middle.x, y: square.y - middle.y }, far));
+    [square, far] = [middle, square];
+  }
+  return steps;
 }
 
 export function radialFolds(paper: PaperSize, sectors: number): FoldStep[] {

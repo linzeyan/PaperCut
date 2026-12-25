@@ -3,7 +3,15 @@ import { addStep, blankScenario } from "../domain/scenario";
 import type { PaperSize, Point } from "../domain/types";
 import { areaOf, outlinesOf } from "../test/paper";
 import { replay } from "./core";
-import { foldAlong, foldOnto, gripPoints, halfFolds, radialFolds, snap } from "./folds";
+import {
+  foldAlong,
+  foldOnto,
+  gripPoints,
+  radialFolds,
+  rectangleFolds,
+  snap,
+  triangleFolds,
+} from "./folds";
 import { centroidOf, distance } from "./points";
 import { circleAround } from "./shapes";
 
@@ -65,16 +73,20 @@ describe("foldAlong", () => {
   });
 });
 
-describe("halfFolds", () => {
-  const cases = PAPERS.flatMap((paper) =>
-    [1, 2, 3, 4, 5, 6].map((times) => ({ ...paper, times, copies: 2 ** times })),
-  );
+describe("folding in half", () => {
+  const [square, a4] = PAPERS;
+  const cases = [
+    { shape: "a rectangle", corners: 4, folds: rectangleFolds, paper: square },
+    { shape: "a rectangle", corners: 4, folds: rectangleFolds, paper: a4 },
+    { shape: "a triangle", corners: 3, folds: triangleFolds, paper: square },
+  ].flatMap((kind) => [1, 2, 3, 4, 5, 6].map((times) => ({ ...kind, times, copies: 2 ** times })));
 
   it.each(cases)(
-    "halves $width × $height paper $times times, so one cut shows $copies times",
-    ({ times, copies, ...paper }) => {
-      const wad = { ...blankScenario(paper), steps: halfFolds(paper, times) };
+    "keeps $paper.width × $paper.height paper $shape after $times folds, $copies layers thick",
+    ({ corners, folds, paper, times, copies }) => {
+      const wad = { ...blankScenario(paper), steps: folds(paper, times) };
       const folded = replay(wad);
+      expect(gripPoints(folded.hull)).toHaveLength(corners * 2);
       expect(folded.skipped).toEqual([]);
       expect(folded.layers).toHaveLength(copies);
       expect(areaOf(folded.hull)).toBeCloseTo((paper.width * paper.height) / copies, 0);

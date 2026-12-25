@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import StepList from "./components/StepList";
 import ToolBar from "./components/ToolBar";
 import TopBar from "./components/TopBar";
 import Workspace from "./components/Workspace";
 import { DownloadIcon, RedoIcon, SheetIcon, UndoIcon } from "./components/icons";
 import { addStep, blankScenario, parseScenario, removeStep } from "./domain/scenario";
-import type { FoldStep, PaperSize, Scenario, Tool } from "./domain/types";
+import type { FoldStep, PaperSize, Scenario, Step, Tool } from "./domain/types";
 import { useHistory } from "./domain/useHistory";
 import { download, sheetToPng, sheetToSvg } from "./export/files";
 import { replay } from "./geometry/core";
@@ -47,6 +47,7 @@ export default function App(): JSX.Element {
   const [tool, setTool] = useState<Tool>("fold");
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
+  const readyMade = useRef<Step[] | null>(null);
 
   const settled = useMemo(() => replay(scenario), [scenario]);
   const draft = useMemo(
@@ -109,13 +110,14 @@ export default function App(): JSX.Element {
 
   const replaceSheet = (next: Scenario): void => {
     setGesture(null);
-    setNotice(untouched ? null : "notice.newSheet");
+    const nothingToLose = untouched || scenario.steps === readyMade.current;
+    setNotice(nothingToLose ? null : "notice.newSheet");
     push(next);
   };
 
   const applyPreset = (steps: FoldStep[]): void => {
     replaceSheet({ ...blankScenario(scenario.paper), steps });
-    setTool("freehand");
+    readyMade.current = steps;
   };
 
   const restart = (paper: PaperSize): void => {
