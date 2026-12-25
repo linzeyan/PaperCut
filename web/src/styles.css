@@ -80,6 +80,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 14px;
   padding: 0 14px;
   background: #0f172a;
   border-top: 1px solid #1e293b;
@@ -95,7 +96,21 @@ body {
 }
 
 .statusError {
+  margin-left: auto;
   color: #fca5a5;
+}
+
+.statusSponsor {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: inherit;
+  text-underline-offset: 2px;
+}
+
+.statusSponsor:hover {
+  color: #cbd5e1;
 }
 
 /* ── Tool buttons ── */

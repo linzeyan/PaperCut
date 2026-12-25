@@ -2,6 +2,8 @@ type Props = {
   instruction: string;
   error: string;
   isReplaying: boolean;
+  sponsorLabel: string;
+  sponsorUrl: string;
 };
 
 function SpinnerIcon() {
@@ -20,7 +22,13 @@ function SpinnerIcon() {
   );
 }
 
-export default function StatusBar({ instruction, error, isReplaying }: Props): JSX.Element {
+export default function StatusBar({
+  instruction,
+  error,
+  isReplaying,
+  sponsorLabel,
+  sponsorUrl,
+}: Props): JSX.Element {
   return (
     <div className="statusBar">
       <span className="statusInstruction">
@@ -28,6 +36,9 @@ export default function StatusBar({ instruction, error, isReplaying }: Props): J
         {instruction}
       </span>
       {error ? <span className="statusError">{error}</span> : null}
+      <a className="statusSponsor" href={sponsorUrl} target="_blank" rel="noopener">
+        {sponsorLabel}
+      </a>
     </div>
   );
 }

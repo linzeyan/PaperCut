@@ -613,7 +613,13 @@ export default function App(): JSX.Element {
         <div className="stepsLabel">{tt("app.steps")}</div>
         <StepsPanel steps={scenario.steps} locale={locale} onRemove={handleRemoveStep} />
       </aside>
-      <StatusBar instruction={tt(modeInstructionKey)} error={error} isReplaying={isReplaying} />
+      <StatusBar
+        instruction={tt(modeInstructionKey)}
+        error={error}
+        isReplaying={isReplaying}
+        sponsorLabel={tt("app.sponsor")}
+        sponsorUrl={tt("app.sponsorUrl")}
+      />
     </div>
   );
 }

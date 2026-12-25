@@ -22,6 +22,8 @@ const en: Dict = {
   "app.instructionsDrawCircleCut": "Drag on canvas to apply a circle cut.",
   "app.advanced": "Advanced Tools",
   "app.steps": "Steps",
+  "app.sponsor": "Sponsor",
+  "app.sponsorUrl": "https://linzeyan.github.io/support/",
   "app.noSteps": "No steps yet. Pick a tool to start.",
 
   "button.addDemoFold": "Add Demo Fold",
@@ -124,6 +126,8 @@ const zhTW: Dict = {
   "app.instructionsDrawCircleCut": "請在畫布拖曳圓形完成剪裁。",
   "app.advanced": "進階工具",
   "app.steps": "步驟",
+  "app.sponsor": "贊助開發",
+  "app.sponsorUrl": "https://linzeyan.github.io/zh-tw/support/",
   "app.noSteps": "尚無步驟，請選擇工具開始。",
 
   "button.addDemoFold": "新增示範摺線",
