@@ -1,8 +1,6 @@
-use std::fmt::Write;
-
 use clipper2_rust::{
-    EndType, FillRule, JoinType, Path64, Paths64, Point64, area, difference_64, inflate_paths_64,
-    intersect_64, simplify_paths, union_subjects_64,
+    EndType, FillRule, JoinType, Path64, Paths64, Point64, Rect64, area, difference_64,
+    inflate_paths_64, intersect_64, simplify_paths, union_subjects_64,
 };
 
 use crate::{Line, Point, Polygon, Side};
@@ -10,6 +8,8 @@ use crate::{Line, Point, Polygon, Side};
 const SCALE: f64 = 1000.0;
 
 const SEAM: f64 = 10.0;
+
+const CLEAR: f64 = 2.0;
 
 pub type Region = Paths64;
 
@@ -25,33 +25,47 @@ impl Crease {
         (length * SCALE >= 1.0).then_some(Self { line, side })
     }
 
-    pub fn split(&self, region: &Region) -> (Region, Region) {
-        let half = |moving| {
+    pub fn moves(&self, ring: &Path64, bounds: &Rect64) -> Option<bool> {
+        let one_side = |points: &[Point64]| {
+            let mut sides = points.iter().map(|point| {
+                let distance = self.distance(point);
+                (distance.abs() > CLEAR).then_some(distance > 0.0)
+            });
+            let first = sides.next()??;
+            sides.all(|side| side == Some(first)).then_some(first)
+        };
+        let positive = one_side(&bounds.as_path()).or_else(|| one_side(ring))?;
+        Some(positive == (self.side == Side::Positive))
+    }
+
+    pub fn split(&self, region: &Region) -> [Region; 2] {
+        [false, true].map(|moving| {
             let mut part = intersect_64(region, &self.half_plane(moving), FillRule::EvenOdd);
             part.retain(|ring| !is_sliver(ring));
             part
-        };
-        (half(false), half(true))
+        })
     }
 
-    pub fn mirror(&self, region: &Region) -> Region {
+    pub fn mirror(&self, ring: &Path64) -> Path64 {
         let Line { p1, p2 } = self.line;
         let (ox, oy) = (p1.x * SCALE, p1.y * SCALE);
         let (dx, dy) = (p2.x - p1.x, p2.y - p1.y);
         let length2 = dx * dx + dy * dy;
-        region
-            .iter()
-            .map(|ring| {
-                ring.iter()
-                    .rev()
-                    .map(|p| {
-                        let (x, y) = (p.x as f64, p.y as f64);
-                        let t = ((x - ox) * dx + (y - oy) * dy) / length2;
-                        point64(2.0 * (ox + t * dx) - x, 2.0 * (oy + t * dy) - y)
-                    })
-                    .collect()
+        ring.iter()
+            .rev()
+            .map(|p| {
+                let (x, y) = (p.x as f64, p.y as f64);
+                let t = ((x - ox) * dx + (y - oy) * dy) / length2;
+                point64(2.0 * (ox + t * dx) - x, 2.0 * (oy + t * dy) - y)
             })
             .collect()
+    }
+
+    fn distance(&self, point: &Point64) -> f64 {
+        let Line { p1, p2 } = self.line;
+        let (dx, dy) = (p2.x - p1.x, p2.y - p1.y);
+        let (x, y) = (point.x as f64 - p1.x * SCALE, point.y as f64 - p1.y * SCALE);
+        (dx * y - dy * x) / dx.hypot(dy)
     }
 
     fn half_plane(&self, moving: bool) -> Region {
@@ -89,27 +103,41 @@ pub fn from_polygons(polygons: &[Polygon]) -> Region {
         .collect()
 }
 
-pub fn path_data(region: &Region) -> String {
+pub fn path_data<'a>(rings: impl IntoIterator<Item = &'a Path64>) -> String {
     let mut out = String::new();
-    let number = |out: &mut String, units: i64| {
-        let sign = if units < 0 { "-" } else { "" };
-        let units = units.unsigned_abs();
-        let _ = write!(out, "{sign}{}.{:03}", units / 1000, units % 1000);
-    };
-    for ring in region {
+    for ring in rings {
         for (i, point) in ring.iter().enumerate() {
             out.push(if i == 0 { 'M' } else { 'L' });
-            number(&mut out, point.x);
+            push_millimetres(&mut out, point.x);
             out.push(' ');
-            number(&mut out, point.y);
+            push_millimetres(&mut out, point.y);
         }
         out.push('Z');
     }
     out
 }
 
-pub fn hull<'a>(regions: impl Iterator<Item = &'a Region>) -> Vec<Point> {
-    let mut points: Vec<(i64, i64)> = regions.flatten().flatten().map(|p| (p.x, p.y)).collect();
+fn push_millimetres(out: &mut String, units: i64) {
+    if units < 0 {
+        out.push('-');
+    }
+    let mut rest = units.unsigned_abs();
+    let mut text = [b'0'; 24];
+    let mut start = text.len();
+    while rest > 0 || start > text.len() - 5 {
+        start -= 1;
+        if start == text.len() - 4 {
+            text[start] = b'.';
+        } else {
+            text[start] = b'0' + (rest % 10) as u8;
+            rest /= 10;
+        }
+    }
+    out.extend(text[start..].iter().map(|&digit| digit as char));
+}
+
+pub fn hull<'a>(rings: impl Iterator<Item = &'a Path64>) -> Vec<Point> {
+    let mut points: Vec<(i64, i64)> = rings.flatten().map(|p| (p.x, p.y)).collect();
     points.sort_unstable();
     points.dedup();
     let mut hull = half_hull(points.iter());
@@ -149,25 +177,22 @@ pub fn overlaps(region: &Region, other: &Region) -> bool {
     !intersect_64(region, other, FillRule::EvenOdd).is_empty()
 }
 
-fn is_sliver(ring: &Path64) -> bool {
+pub fn is_sliver(ring: &Path64) -> bool {
     let length: f64 = ring
         .iter()
         .zip(ring.iter().cycle().skip(1))
-        .map(|(a, b)| ((b.x - a.x) as f64).hypot((b.y - a.y) as f64))
+        .map(|(a, b)| (((b.x - a.x).pow(2) + (b.y - a.y).pow(2)) as f64).sqrt())
         .sum();
     area(ring).abs() < length * SEAM / 4.0
 }
 
-pub fn join(regions: impl Iterator<Item = Region>) -> Region {
-    let (outer, holes): (Region, Region) = regions.flatten().partition(|ring| area(ring) > 0.0);
-    let grown = outer
-        .into_iter()
-        .flat_map(|ring| offset(&vec![ring], SEAM))
-        .collect();
-    let sheet = union_subjects_64(&grown, FillRule::NonZero);
-    let mut joined = simplify_paths(&offset(&sheet, -SEAM), SEAM / 4.0, true);
-    joined.extend(holes);
-    joined
+pub fn grow(ring: &Path64) -> Region {
+    offset(&vec![ring.clone()], SEAM)
+}
+
+pub fn join<'a>(grown: impl Iterator<Item = &'a Region>) -> Region {
+    let sheet = union_subjects_64(&grown.flatten().cloned().collect(), FillRule::NonZero);
+    simplify_paths(&offset(&sheet, -SEAM), SEAM / 4.0, true)
 }
 
 fn offset(region: &Region, delta: f64) -> Region {

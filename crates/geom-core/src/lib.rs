@@ -1,5 +1,6 @@
 mod paper;
 mod replay;
+mod ring;
 
 use std::cell::RefCell;
 
@@ -45,12 +46,6 @@ pub struct PaperSize {
     pub height: f64,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-pub struct Scenario {
-    pub paper: PaperSize,
-    pub steps: Vec<Step>,
-}
-
 #[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum SkipReason {
@@ -80,22 +75,29 @@ pub struct Replay {
     pub skipped: Vec<Skipped>,
 }
 
-pub fn replay(scenario: &Scenario) -> Replay {
+pub fn replay(paper: PaperSize, keep: usize, steps: &[Step]) -> Replay {
     thread_local! {
         static DESK: RefCell<Desk> = RefCell::default();
     }
     DESK.with_borrow_mut(|desk| {
-        let (stack, skipped) = desk.run(scenario);
+        let skipped = desk.run(paper, keep, steps);
+        let stack = desk.stack();
+        let rings = stack.iter().flat_map(|sheet| sheet.rings.iter());
+        let edges = rings.filter(|ring| ring.flat.outer);
+        let hull = paper::hull(edges.map(|ring| &ring.points));
+        let layers = replay::visible(stack)
+            .iter()
+            .map(|sheet| Layer {
+                path: sheet.rings.iter().map(|ring| ring.path()).collect(),
+                back: sheet.back(),
+            })
+            .collect();
+        let unfolded = desk.unfolded();
+        let inside = unfolded.inside.iter().map(|flat| flat.path());
         Replay {
-            layers: stack
-                .iter()
-                .map(|sheet| Layer {
-                    path: paper::path_data(&sheet.region),
-                    back: sheet.back(),
-                })
-                .collect(),
-            hull: paper::hull(stack.iter().map(|sheet| &sheet.region)),
-            unfolded: paper::path_data(&replay::unfold(stack)),
+            layers,
+            hull,
+            unfolded: paper::path_data(&unfolded.outline) + &inside.collect::<String>(),
             skipped,
         }
     })
@@ -103,7 +105,8 @@ pub fn replay(scenario: &Scenario) -> Replay {
 
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen(js_name = replay)]
-pub fn wasm_replay(scenario: JsValue) -> Result<JsValue, JsError> {
-    let scenario: Scenario = serde_wasm_bindgen::from_value(scenario)?;
-    Ok(serde_wasm_bindgen::to_value(&replay(&scenario))?)
+pub fn wasm_replay(paper: JsValue, keep: usize, steps: JsValue) -> Result<JsValue, JsError> {
+    let paper = serde_wasm_bindgen::from_value(paper)?;
+    let steps: Vec<Step> = serde_wasm_bindgen::from_value(steps)?;
+    Ok(serde_wasm_bindgen::to_value(&replay(paper, keep, &steps))?)
 }

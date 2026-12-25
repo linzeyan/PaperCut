@@ -44,7 +44,7 @@ describe("foldOnto", () => {
     const { layers, hull } = replay(
       addStep(blankScenario(), foldOnto({ x: 0, y: 150 }, { x: 300, y: 150 })),
     );
-    expect(layers).toHaveLength(2);
+    expect(layers.map((layer) => layer.back)).toEqual([true]);
     expect(Math.min(...hull.map(({ x }) => x))).toBeCloseTo(150, 2);
   });
 });
@@ -88,7 +88,7 @@ describe("folding in half", () => {
       const folded = replay(wad);
       expect(gripPoints(folded.hull)).toHaveLength(corners * 2);
       expect(folded.skipped).toEqual([]);
-      expect(folded.layers).toHaveLength(copies);
+      expect(folded.layers, "exact copies are hidden by the top one").toHaveLength(1);
       expect(areaOf(folded.hull)).toBeCloseTo((paper.width * paper.height) / copies, 0);
       expect(outlinesOf(folded.unfolded)).toHaveLength(1);
 

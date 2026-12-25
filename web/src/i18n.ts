@@ -1,3 +1,5 @@
+import { keep, recall } from "./domain/storage";
+
 export type Locale = "en" | "zh-TW";
 
 const en = {
@@ -60,6 +62,7 @@ const en = {
   "notice.tooThick": "The paper is too thick to fold again.",
   "notice.newSheet": "New sheet. Undo brings the previous work back.",
   "notice.badFile": "This is not a PaperCut file.",
+  "notice.notKept": "The browser cannot keep this sheet. Press Save before you close the page.",
   "notice.exportFailed": "The picture could not be created. Try the SVG instead.",
   "notice.stepIdle": "No effect: this step no longer touches the paper.",
 };
@@ -126,6 +129,7 @@ const zhTW: Record<MessageKey, string> = {
   "notice.tooThick": "紙太厚，不能再摺了。",
   "notice.newSheet": "換了一張新紙。按「復原」可以找回剛才的作品。",
   "notice.badFile": "這不是剪紙的作品檔。",
+  "notice.notKept": "瀏覽器存不下這份作品。關掉頁面前請先按「儲存」。",
   "notice.exportFailed": "圖片沒有產生。請改用 SVG。",
   "notice.stepIdle": "沒有作用：這一步已經碰不到紙。",
 };
@@ -134,13 +138,13 @@ const bundles: Record<Locale, Record<MessageKey, string>> = { en, "zh-TW": zhTW 
 const STORAGE_KEY = "papercut.locale";
 
 export function detectLocale(): Locale {
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved = recall(STORAGE_KEY);
   if (saved === "en" || saved === "zh-TW") return saved;
   return navigator.language.toLowerCase().startsWith("zh") ? "zh-TW" : "en";
 }
 
 export function rememberLocale(locale: Locale): void {
-  localStorage.setItem(STORAGE_KEY, locale);
+  keep(STORAGE_KEY, locale);
 }
 
 export type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string;

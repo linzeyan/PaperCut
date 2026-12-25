@@ -5,6 +5,7 @@ import TopBar from "./components/TopBar";
 import Workspace from "./components/Workspace";
 import { DownloadIcon, RedoIcon, SheetIcon, UndoIcon } from "./components/icons";
 import { addStep, blankScenario, parseScenario, removeStep } from "./domain/scenario";
+import { keep, recall, useKept } from "./domain/storage";
 import type { FoldStep, PaperSize, Scenario, Step, Tool } from "./domain/types";
 import { useHistory } from "./domain/useHistory";
 import { download, sheetToPng, sheetToSvg } from "./export/files";
@@ -41,7 +42,7 @@ export default function App(): JSX.Element {
   const [locale, setLocale] = useState<Locale>(detectLocale);
   const t: Translate = useMemo(() => translator(locale), [locale]);
   const history = useHistory<Scenario>(
-    () => readScenario(localStorage.getItem(WORK_KEY) ?? "") ?? blankScenario(),
+    () => readScenario(recall(WORK_KEY) ?? "") ?? blankScenario(),
   );
   const { current: scenario, push, undo, redo } = history;
   const [tool, setTool] = useState<Tool>("fold");
@@ -65,7 +66,9 @@ export default function App(): JSX.Element {
     document.title = t("app.name");
   }, [locale, t]);
 
-  useEffect(() => localStorage.setItem(WORK_KEY, JSON.stringify(scenario)), [scenario]);
+  useEffect(() => keep(WORK_KEY, JSON.stringify(scenario)), [scenario]);
+  const kept = useKept(WORK_KEY);
+  const message = notice ?? (kept || untouched ? null : "notice.notKept");
 
   const travel = useCallback((move: () => void) => {
     setGesture(null);
@@ -207,8 +210,8 @@ export default function App(): JSX.Element {
             }}
             onCommit={commit}
           />
-          <p className={notice ? "hint notice" : "hint"} role="status">
-            {t(notice ?? `hint.${tool}`)}
+          <p className={message ? "hint notice" : "hint"} role="status">
+            {t(message ?? `hint.${tool}`)}
           </p>
           <ToolBar
             tool={tool}

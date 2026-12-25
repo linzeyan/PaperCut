@@ -69,17 +69,27 @@ describe("App", () => {
     expect(screen.getByRole("status")).toHaveTextContent("does not cross the paper");
   });
 
-  it("folds in half as many times as asked, straight or diagonally", async () => {
+  it("fb20261225i: folds in half as many times as asked, straight or diagonally", async () => {
     render(<App />);
-    const corners = (): number => folded().querySelectorAll(".grip").length / 2;
+    const grips = (): Element[] => [...folded().querySelectorAll(".grip")];
+    const cutTheMiddle = async (): Promise<void> => {
+      const middle = (axis: string): number =>
+        grips().reduce((sum, grip) => sum + Number(grip.getAttribute(axis)), 0) / grips().length;
+      const [x, y] = [middle("cx"), middle("cy")];
+      await userEvent.click(button("Circle"));
+      drag([x, y], [x + 5, y]);
+      await userEvent.click(button("Drag fold"));
+    };
     await userEvent.click(button("Straight halves: 6"));
-    expect(folded().querySelectorAll(".layer")).toHaveLength(64);
-    expect(corners()).toBe(4);
+    expect(grips()).toHaveLength(8);
+    await cutTheMiddle();
+    expect(holes()).toBe(64);
 
     await userEvent.click(button("Diagonal halves"));
     await userEvent.click(button("Diagonal halves: 6"));
-    expect(folded().querySelectorAll(".layer")).toHaveLength(64);
-    expect(corners()).toBe(3);
+    expect(grips()).toHaveLength(6);
+    await cutTheMiddle();
+    expect(holes()).toBe(64);
   });
 
   it("offers diagonal halves only for a square sheet, where the edges meet", async () => {
@@ -92,7 +102,7 @@ describe("App", () => {
     expect(button("Straight halves")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("goes on folding by hand after a ready-made fold", async () => {
+  it("fb20261225j: goes on folding by hand after a ready-made fold", async () => {
     render(<App />);
     await userEvent.click(button("Line fold"));
     await userEvent.click(button("Petals"));
@@ -130,7 +140,7 @@ describe("App", () => {
     expect(holes()).toBe(2);
   });
 
-  it("says why nothing happened instead of losing the paper", async () => {
+  it("fb20261225d: says why nothing happened instead of losing the paper", async () => {
     render(<App />);
     drag([0, 150], [900, 150]);
     expect(steps()).toEqual([]);
@@ -151,7 +161,7 @@ describe("App", () => {
     expect(steps()).toEqual(["1Circle"]);
   });
 
-  it("brings the work back when the paper size was changed by mistake", async () => {
+  it("fb20261225f: brings the work back when the paper size was changed by mistake", async () => {
     render(<App />);
     await cutCircle();
     const width = screen.getByLabelText("Paper width in millimetres");
@@ -221,7 +231,24 @@ describe("App", () => {
     expect(steps()).toEqual(["1Circle"]);
   });
 
-  it("opens a saved file again and keeps what was on the desk in undo", async () => {
+  it("fb20261226a: stays on the screen and says so when the browser cannot keep the work", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    render(<App />);
+    expect(screen.getByRole("status")).toHaveTextContent("Grab the paper anywhere");
+    await cutCircle();
+    expect(steps()).toEqual(["1Circle"]);
+    expect(screen.getByRole("status")).toHaveTextContent("Press Save before you close the page");
+    await userEvent.selectOptions(screen.getByLabelText("Language"), "zh-TW");
+    expect(steps()).toEqual(["1圓形"]);
+    vi.restoreAllMocks();
+  });
+
+  it("fb20261225g: opens a saved file again and keeps what was on the desk in undo", async () => {
     let saved = new Blob();
     vi.spyOn(files, "download").mockImplementation((_, blob) => void (saved = blob));
     render(<App />);

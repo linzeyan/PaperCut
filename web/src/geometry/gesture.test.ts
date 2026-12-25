@@ -20,7 +20,7 @@ const squareStroke: Point[] = [
 });
 
 describe("gestureToStep", () => {
-  it("cuts what a freehand stroke went around, also when it ends on its own start", () => {
+  it("fb20261225e: cuts what a freehand stroke went around, also when it ends on its own start", () => {
     const stroke = [...squareStroke, squareStroke[0]];
     const [outline] = cutOf("freehand", stroke)!.paths;
     expect(areaOf(outline.vertices)).toBeGreaterThan(9_800);

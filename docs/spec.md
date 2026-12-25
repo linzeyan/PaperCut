@@ -15,7 +15,8 @@ the browser; there is no backend.
 3. Watch both halves of the window: the folded paper on the left and the unfolded sheet on the
    right. Both follow the pointer while it is still moving.
 4. Keep it: PNG (2400 px on the long side), SVG (real size in millimetres), or a JSON file that
-   can be opened again. The current work is also kept in the browser between visits.
+   can be opened again. The current work is also kept in the browser between visits; when the
+   browser refuses to keep it, the app says so and asks to save the file.
 
 Folding again after a cut is allowed. Every step can be undone, or removed from the list at the
 bottom. Starting a new sheet, changing the paper size and opening a file can be undone too.
@@ -37,13 +38,16 @@ bottom. Starting a new sheet, changing the paper size and opening a file can be 
   marked as having no effect.
 - An outline that crosses itself removes everything it encloses.
 - The unfolded sheet shows no creases.
+- A piece that was cut loose stays where it is, on the folded paper and on the unfolded sheet.
+- Of layers that lie exactly on each other only the top one is drawn.
 - The interface is in English and Traditional Chinese.
 
 ## How it is built
 
 - `crates/geom-core`: the geometry, in Rust, compiled to WebAssembly. One function, `replay`,
-  takes the whole scenario and returns SVG path data for the folded layers and the unfolded sheet.
-  Polygon operations use Clipper on integers of 1/1000 mm.
+  takes the steps that changed since the last call and returns SVG path data for the folded layers
+  and the unfolded sheet. It remembers the paper after every step, and outlines that a step did not
+  touch are shared. Polygon operations use Clipper on integers of 1/1000 mm.
 - `web`: React and SVG. A gesture becomes a step (`geometry/gesture.ts`), a step is added to the
   scenario, and the scenario is replayed. Nothing derived from it is stored.
 
