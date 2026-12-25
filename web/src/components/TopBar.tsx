@@ -26,7 +26,7 @@ export default function TopBar(props: Props): JSX.Element {
   return (
     <header className="topBar">
       <h1>
-        <img src="./favicon.svg" alt="" width="28" height="28" />
+        <img src="./icon.svg" alt="" width="28" height="28" />
         {t("app.name")}
       </h1>
       <div className="paperSize">

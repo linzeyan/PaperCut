@@ -25,6 +25,12 @@ const TOOL_ICONS: Record<Tool, JSX.Element> = {
       <path d="M20 13h-7v7" />
     </Icon>
   ),
+  crease: (
+    <Icon>
+      <path d="M4 4h16v16H4z" />
+      <path d="M4 14 14 4" strokeDasharray="2.5 3" />
+    </Icon>
+  ),
   freehand: (
     <Icon>
       <path d="M12 20C5 17 3 11 6 7s8-1 7 3-6 2-4-1 9-5 11 0-2 9-8 11z" />
@@ -82,27 +88,40 @@ export const CloseIcon = (): JSX.Element => (
   </Icon>
 );
 
-export function PresetIcon({ sectors }: { sectors: number }): JSX.Element {
-  const at = (degrees: number, reach = 40): string => {
-    const angle = (degrees * Math.PI) / 180;
-    return `${(20 + Math.cos(angle) * reach).toFixed(2)} ${(20 - Math.sin(angle) * reach).toFixed(2)}`;
-  };
-  const sector = 180 / sectors;
-  const creases = Array.from({ length: sectors }, (_, i) => 90 + sector * i);
-  const wedge =
-    sectors === 1
-      ? `M${at(90)}L${at(135, 60)}L${at(225, 60)}L${at(270)}Z`
-      : `M20 20L${at(90)}L${at(90 + sector / 2, 60)}L${at(90 + sector)}Z`;
+function PresetIcon({ wedge, creases = "" }: { wedge: string; creases?: string }): JSX.Element {
   return (
-    <svg className="presetIcon" viewBox="0 0 40 40" aria-hidden="true">
-      <svg x="2" y="2" width="36" height="36" viewBox="2 2 36 36">
-        <rect className="presetSheet" x="2" y="2" width="36" height="36" />
-        <path className="presetWedge" d={wedge} />
-        <path
-          className="presetCreases"
-          d={creases.map((angle) => `M${at(angle)}L${at(angle + 180)}`).join("")}
-        />
-      </svg>
+    <svg className="presetIcon" viewBox="0 0 36 36" aria-hidden="true">
+      <rect className="presetSheet" width="36" height="36" />
+      <path className="presetWedge" d={wedge} />
+      <path className="presetCreases" d={creases} />
     </svg>
+  );
+}
+
+const HALVES = [
+  "M0 0H18V36H0Z",
+  "M0 0H18V18H0Z",
+  "M18 18V0H0Z",
+  "M18 18V0L9 9Z",
+  "M18 18V9H9Z",
+  "M18 18V9L13.5 13.5Z",
+];
+
+export const HalvesIcon = ({ n }: { n: number }): JSX.Element => (
+  <PresetIcon wedge={HALVES[n - 1]} />
+);
+
+export function PetalsIcon({ n }: { n: number }): JSX.Element {
+  const at = (degrees: number, reach = 36): string => {
+    const angle = (degrees * Math.PI) / 180;
+    return `${(18 + Math.cos(angle) * reach).toFixed(2)} ${(18 - Math.sin(angle) * reach).toFixed(2)}`;
+  };
+  const sector = 180 / n;
+  const creases = Array.from({ length: n }, (_, i) => 90 + sector * i);
+  return (
+    <PresetIcon
+      wedge={`M18 18L${at(90)}L${at(90 + sector / 2, 54)}L${at(90 + sector)}Z`}
+      creases={creases.map((angle) => `M${at(angle)}L${at(angle + 180)}`).join("")}
+    />
   );
 }

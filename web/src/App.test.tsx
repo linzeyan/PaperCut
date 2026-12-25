@@ -54,6 +54,28 @@ describe("App", () => {
     expect(holes()).toBe(0);
   });
 
+  it("folds along a line drawn across the paper, once the hand lets go", async () => {
+    render(<App />);
+    await userEvent.click(button("Line fold"));
+    pointer("pointerDown", { x: 200, y: 0 });
+    pointer("pointerMove", { x: 300, y: 120 });
+    expect(folded().querySelectorAll(".layer")).toHaveLength(1);
+    pointer("pointerUp", { x: 300, y: 120 });
+    expect(steps()).toEqual(["1Fold"]);
+    expect(folded().querySelectorAll(".layer")).toHaveLength(2);
+
+    drag([-50, 400], [350, 400]);
+    expect(steps()).toEqual(["1Fold"]);
+    expect(screen.getByRole("status")).toHaveTextContent("does not cross the paper");
+  });
+
+  it("folds in half as many times as asked", async () => {
+    render(<App />);
+    await userEvent.click(button("Half folds: 6"));
+    expect(steps()).toHaveLength(6);
+    expect(folded().querySelectorAll(".layer")).toHaveLength(64);
+  });
+
   it("starts from a ready-made fold with the scissors in hand", async () => {
     render(<App />);
     await userEvent.click(button("4 petals"));
@@ -147,11 +169,11 @@ describe("App", () => {
   it("switches language and keeps it", async () => {
     const first = render(<App />);
     await userEvent.selectOptions(screen.getByLabelText("Language"), "zh-TW");
-    expect(button("四瓣")).toBeInTheDocument();
+    expect(button("4 瓣")).toBeInTheDocument();
     expect(document.documentElement.lang).toBe("zh-TW");
     first.unmount();
     render(<App />);
-    expect(button("四瓣")).toBeInTheDocument();
+    expect(button("4 瓣")).toBeInTheDocument();
   });
 
   it("points to the SVG when the browser cannot draw the picture", async () => {

@@ -1,0 +1,20 @@
+{
+  "name": "剪紙 PaperCut",
+  "short_name": "剪紙",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fbfdfc",
+  "theme_color": "#fbfdfc",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

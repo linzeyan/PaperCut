@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { addStep, blankScenario } from "../domain/scenario";
 import type { PaperSize, Point } from "../domain/types";
-import { outlinesOf } from "../test/paper";
+import { areaOf, outlinesOf } from "../test/paper";
 import { replay } from "./core";
-import { foldOnto, gripPoints, radialFolds, snap } from "./folds";
-import { distance } from "./points";
+import { foldAlong, foldOnto, gripPoints, halfFolds, radialFolds, snap } from "./folds";
+import { centroidOf, distance } from "./points";
 import { circleAround } from "./shapes";
 
-const PRESETS = [1, 2, 4, 5, 6, 8];
+const PRESETS = [4, 5, 6, 8];
 const PAPERS: PaperSize[] = [
   { width: 300, height: 300 },
   { width: 210, height: 297 },
@@ -39,6 +39,57 @@ describe("foldOnto", () => {
     expect(layers).toHaveLength(2);
     expect(Math.min(...hull.map(({ x }) => x))).toBeCloseTo(150, 2);
   });
+});
+
+describe("foldAlong", () => {
+  const cornerLine: [Point, Point] = [
+    { x: 200, y: 0 },
+    { x: 300, y: 120 },
+  ];
+
+  it.each([
+    ["drawn one way", cornerLine],
+    ["drawn the other way", [cornerLine[1], cornerLine[0]] as [Point, Point]],
+  ])("folds the small side over along a line %s", (_, [from, to]) => {
+    const sheet = blankScenario();
+    const { layers } = replay(addStep(sheet, foldAlong(from, to, replay(sheet).hull)));
+    const [kept, flap] = layers.map((layer) => areaOf(outlinesOf(layer.path)[0]));
+    expect(flap).toBeCloseTo((100 * 120) / 2, 0);
+    expect(kept).toBeCloseTo(300 * 300 - flap, 0);
+  });
+
+  it("misses when the line passes the paper by", () => {
+    const sheet = blankScenario();
+    const beside = foldAlong({ x: 320, y: 0 }, { x: 320, y: 300 }, replay(sheet).hull);
+    expect(replay(addStep(sheet, beside)).skipped).toEqual([{ index: 0, reason: "misses" }]);
+  });
+});
+
+describe("halfFolds", () => {
+  const cases = PAPERS.flatMap((paper) =>
+    [1, 2, 3, 4, 5, 6].map((times) => ({ ...paper, times, copies: 2 ** times })),
+  );
+
+  it.each(cases)(
+    "halves $width × $height paper $times times, so one cut shows $copies times",
+    ({ times, copies, ...paper }) => {
+      const wad = { ...blankScenario(paper), steps: halfFolds(paper, times) };
+      const folded = replay(wad);
+      expect(folded.skipped).toEqual([]);
+      expect(folded.layers).toHaveLength(copies);
+      expect(areaOf(folded.hull)).toBeCloseTo((paper.width * paper.height) / copies, 0);
+      expect(outlinesOf(folded.unfolded)).toHaveLength(1);
+
+      const cut = replay(
+        addStep(wad, {
+          type: "cut",
+          shape: "circle",
+          paths: [circleAround(centroidOf(folded.hull), 2)],
+        }),
+      );
+      expect(outlinesOf(cut.unfolded)).toHaveLength(1 + copies);
+    },
+  );
 });
 
 describe("radialFolds", () => {

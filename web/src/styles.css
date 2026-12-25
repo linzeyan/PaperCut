@@ -294,6 +294,7 @@ footer select {
   fill: var(--ink);
 }
 
+.creaseLine,
 .pull path {
   stroke: var(--ink);
   stroke-width: 1.5;
@@ -344,6 +345,7 @@ footer select {
 
 .toolBar {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   margin-top: 8px;
 }
@@ -360,16 +362,15 @@ footer select {
 }
 
 .options {
-  min-height: 76px;
+  min-height: 92px;
   align-items: center;
 }
 
 .toolBar:not(:has(.options)) {
-  padding-bottom: 84px;
+  padding-bottom: 100px;
 }
 
-.tool,
-.preset {
+.tool {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -402,14 +403,50 @@ footer select {
   color: #fff;
 }
 
-.preset {
-  min-width: 64px;
-  padding: 8px;
+.presets {
+  flex-direction: column;
+  align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
 }
 
-.preset .presetIcon {
-  width: 40px;
-  height: 40px;
+.presetRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.presetRow > span {
+  flex: none;
+  width: 72px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.preset {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 60px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition-property: background-color, scale;
+  transition-duration: 150ms;
+  transition-timing-function: var(--ease);
+}
+
+.presetIcon {
+  flex: none;
+  width: 28px;
+  height: 28px;
 }
 
 .presetSheet {
@@ -590,19 +627,24 @@ footer a {
     gap: 2px;
   }
 
-  .tool,
-  .preset {
+  .tool {
     flex: 1;
     min-width: 0;
     padding-inline: 2px;
   }
 
-  .options {
-    min-height: 77px;
+  .presetRow > span {
+    width: 62px;
   }
 
-  .toolBar:not(:has(.options)) {
-    padding-bottom: 82px;
+  .preset {
+    flex: 0 1 52px;
+    gap: 4px;
+  }
+
+  .presetIcon {
+    width: 24px;
+    height: 24px;
   }
 
   footer {

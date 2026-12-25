@@ -1,5 +1,5 @@
 import type { FoldStep, PaperSize, Point } from "../domain/types";
-import { distance, midpoint } from "./points";
+import { centroidOf, distance, midpoint } from "./points";
 
 const REACH = 5000;
 
@@ -16,6 +16,40 @@ function creaseThrough(origin: Point, direction: Point, movingPoint: Point): Fol
 export function foldOnto(from: Point, to: Point): FoldStep {
   const direction = { x: from.y - to.y, y: to.x - from.x };
   return creaseThrough(midpoint(from, to), direction, from);
+}
+
+export function foldAlong(from: Point, to: Point, hull: Point[]): FoldStep {
+  const middle = centroidOf(hull);
+  const direction = { x: to.x - from.x, y: to.y - from.y };
+  return creaseThrough(from, direction, { x: 2 * from.x - middle.x, y: 2 * from.y - middle.y });
+}
+
+export function halfFolds(paper: PaperSize, times: number): FoldStep[] {
+  return paper.width === paper.height ? triangleFolds(paper, times) : rectangleFolds(paper, times);
+}
+
+function triangleFolds(paper: PaperSize, times: number): FoldStep[] {
+  const steps = radialFolds(paper, 2 ** (Math.min(times, 3) - 1));
+  const tip = { x: paper.width / 2, y: paper.height / 2 };
+  let square = { x: tip.x, y: 0 };
+  let far = { x: 0, y: 0 };
+  while (steps.length < times) {
+    const middle = midpoint(tip, far);
+    steps.push(creaseThrough(middle, { x: square.x - middle.x, y: square.y - middle.y }, far));
+    [square, far] = [middle, square];
+  }
+  return steps;
+}
+
+function rectangleFolds({ width, height }: PaperSize, times: number): FoldStep[] {
+  return Array.from({ length: times }, (_, i) => {
+    if (i === 0 || width > height) {
+      width /= 2;
+      return creaseThrough({ x: width, y: 0 }, { x: 0, y: 1 }, { x: width * 2, y: 0 });
+    }
+    height /= 2;
+    return creaseThrough({ x: 0, y: height }, { x: 1, y: 0 }, { x: 0, y: height * 2 });
+  });
 }
 
 export function radialFolds(paper: PaperSize, sectors: number): FoldStep[] {

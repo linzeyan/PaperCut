@@ -9,6 +9,18 @@ export const midpoint = (a: Point, b: Point): Point => ({
   y: (a.y + b.y) / 2,
 });
 
+export function centroidOf(ring: Point[]): Point {
+  let [area, x, y] = [0, 0, 0];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const cross = a.x * b.y - b.x * a.y;
+    area += cross;
+    x += (a.x + b.x) * cross;
+    y += (a.y + b.y) * cross;
+  });
+  return { x: x / (3 * area), y: y / (3 * area) };
+}
+
 export function boundsOf(points: Point[]): Box | null {
   if (points.length === 0) return null;
   const xs = points.map((point) => point.x);

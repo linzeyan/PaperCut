@@ -4,7 +4,7 @@ import { areaOf } from "../test/paper";
 import { gestureToStep } from "./gesture";
 
 const cutOf = (tool: "freehand" | "circle" | "rect" | "polygon", points: Point[]) =>
-  gestureToStep(tool, { points, pixel: 1 }) as CutStep | null;
+  gestureToStep(tool, { points, pixel: 1 }, []) as CutStep | null;
 
 const squareStroke: Point[] = [
   { x: 0, y: 0 },
@@ -52,7 +52,7 @@ describe("gestureToStep", () => {
     expect(areaOf(outline.vertices)).toBeCloseTo(60 * 50);
   });
 
-  it.each(["fold", "freehand", "polygon", "rect", "circle"] as const)(
+  it.each(["fold", "crease", "freehand", "polygon", "rect", "circle"] as const)(
     "takes a stray click with the %s tool as nothing",
     (tool) => {
       const click = {
@@ -62,7 +62,7 @@ describe("gestureToStep", () => {
         ],
         pixel: 1,
       };
-      expect(gestureToStep(tool, click)).toBeNull();
+      expect(gestureToStep(tool, click, [])).toBeNull();
     },
   );
 });

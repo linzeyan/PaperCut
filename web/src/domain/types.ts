@@ -20,7 +20,7 @@ export type CutStep = {
 
 export type Step = FoldStep | CutStep;
 
-export type Tool = "fold" | CutShape;
+export type Tool = "fold" | "crease" | CutShape;
 
 export type PaperSize = { width: number; height: number };
 

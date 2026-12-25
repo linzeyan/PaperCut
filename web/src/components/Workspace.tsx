@@ -28,6 +28,7 @@ export default function Workspace(props: Props): JSX.Element {
     [settled.hull],
   );
   const reach = Math.max(view.w, view.h) / 100;
+  const folding = tool === "fold" || tool === "crease";
 
   const locate = (event: PointerEvent<SVGSVGElement>, x = event.clientX, y = event.clientY) => {
     const matrix = event.currentTarget.getScreenCTM()!.inverse();
@@ -48,14 +49,14 @@ export default function Workspace(props: Props): JSX.Element {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
-    const start = tool === "fold" ? snap(point, grips, pixel * GRIP_PIXELS) : point;
+    const start = folding ? snap(point, grips, pixel * GRIP_PIXELS) : point;
     onGesture({ points: [start], pixel });
   };
 
   const handleMove = (event: PointerEvent<SVGSVGElement>): void => {
     if (!event.isPrimary) return;
     const { point, pixel } = locate(event);
-    const target = tool === "fold" ? snap(point, grips, pixel * GRIP_PIXELS) : point;
+    const target = folding ? snap(point, grips, pixel * GRIP_PIXELS) : point;
     setHover(target);
     if (!gesture) return;
     if (tool === "freehand") {
@@ -76,7 +77,7 @@ export default function Workspace(props: Props): JSX.Element {
   };
 
   const outline = draft?.type === "cut" ? toPathData(draft.paths) : null;
-  const trail = gesture && tool !== "fold" && tool !== "circle" && tool !== "rect";
+  const trail = gesture && (tool === "freehand" || tool === "polygon");
   const start = gesture?.points[0];
   const end = gesture?.points[gesture.points.length - 1];
 
@@ -100,7 +101,7 @@ export default function Workspace(props: Props): JSX.Element {
           d={layer.path}
         />
       ))}
-      {tool === "fold" &&
+      {folding &&
         !gesture &&
         grips.map((grip) => (
           <circle
@@ -117,6 +118,12 @@ export default function Workspace(props: Props): JSX.Element {
           <circle cx={start.x} cy={start.y} r={reach * 0.7} />
           <circle className="hand" cx={end.x} cy={end.y} r={reach * 1.3} />
         </g>
+      )}
+      {draft?.type === "fold" && tool === "crease" && (
+        <path
+          className="creaseLine"
+          d={`M${draft.line.p1.x} ${draft.line.p1.y}L${draft.line.p2.x} ${draft.line.p2.y}`}
+        />
       )}
       {outline && <path className="cutLine" d={outline} />}
       {trail && (

@@ -5,11 +5,10 @@ import TopBar from "./components/TopBar";
 import Workspace from "./components/Workspace";
 import { DownloadIcon, RedoIcon, SheetIcon, UndoIcon } from "./components/icons";
 import { addStep, blankScenario, parseScenario, removeStep } from "./domain/scenario";
-import type { PaperSize, Scenario, Tool } from "./domain/types";
+import type { FoldStep, PaperSize, Scenario, Tool } from "./domain/types";
 import { useHistory } from "./domain/useHistory";
 import { download, sheetToPng, sheetToSvg } from "./export/files";
 import { replay } from "./geometry/core";
-import { radialFolds } from "./geometry/folds";
 import { type Gesture, gestureToStep } from "./geometry/gesture";
 import {
   detectLocale,
@@ -21,6 +20,11 @@ import {
 } from "./i18n";
 
 const WORK_KEY = "papercut.work";
+
+const MISSED: Partial<Record<Tool, MessageKey>> = {
+  fold: "notice.foldMisses",
+  crease: "notice.creaseMisses",
+};
 
 function readScenario(json: string): Scenario | null {
   const scenario = parseScenario(json);
@@ -44,11 +48,14 @@ export default function App(): JSX.Element {
   const [gesture, setGesture] = useState<Gesture | null>(null);
   const [notice, setNotice] = useState<MessageKey | null>(null);
 
-  const draft = useMemo(() => gesture && gestureToStep(tool, gesture), [gesture, tool]);
   const settled = useMemo(() => replay(scenario), [scenario]);
+  const draft = useMemo(
+    () => gesture && gestureToStep(tool, gesture, settled.hull),
+    [gesture, settled.hull, tool],
+  );
   const shown = useMemo(
-    () => (draft ? replay(addStep(scenario, draft)) : settled),
-    [draft, scenario, settled],
+    () => (draft && tool !== "crease" ? replay(addStep(scenario, draft)) : settled),
+    [draft, scenario, settled, tool],
   );
   const untouched = scenario.steps.length === 0;
 
@@ -80,13 +87,14 @@ export default function App(): JSX.Element {
 
   const commit = (finished: Gesture): void => {
     setGesture(null);
-    const step = gestureToStep(tool, finished);
+    const step = gestureToStep(tool, finished, settled.hull);
     if (!step) return;
     const next = addStep(scenario, step);
     const skip = replay(next).skipped.find(({ index }) => index === scenario.steps.length);
     if (skip) {
-      const missed = tool === "fold" ? "notice.foldMisses" : "notice.cutMisses";
-      setNotice(skip.reason === "tooThick" ? "notice.tooThick" : missed);
+      setNotice(
+        skip.reason === "tooThick" ? "notice.tooThick" : (MISSED[tool] ?? "notice.cutMisses"),
+      );
       return;
     }
     setNotice(null);
@@ -105,11 +113,8 @@ export default function App(): JSX.Element {
     push(next);
   };
 
-  const applyPreset = (sectors: number): void => {
-    replaceSheet({
-      ...blankScenario(scenario.paper),
-      steps: radialFolds(scenario.paper, sectors),
-    });
+  const applyPreset = (steps: FoldStep[]): void => {
+    replaceSheet({ ...blankScenario(scenario.paper), steps });
     setTool("freehand");
   };
 
@@ -205,6 +210,7 @@ export default function App(): JSX.Element {
           </p>
           <ToolBar
             tool={tool}
+            paper={scenario.paper}
             polygonPoints={gesture ? gesture.points.length - 1 : 0}
             t={t}
             onSelect={selectTool}

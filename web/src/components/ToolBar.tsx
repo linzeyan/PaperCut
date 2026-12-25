@@ -1,22 +1,27 @@
-import type { Tool } from "../domain/types";
-import type { MessageKey, Translate } from "../i18n";
-import { PresetIcon, ToolIcon } from "./icons";
+import type { FoldStep, PaperSize, Tool } from "../domain/types";
+import { halfFolds, radialFolds } from "../geometry/folds";
+import type { Translate } from "../i18n";
+import { HalvesIcon, PetalsIcon, ToolIcon } from "./icons";
 
-const TOOLS: Tool[] = ["fold", "freehand", "polygon", "rect", "circle"];
-const PRESETS = [1, 2, 4, 5, 6, 8];
+const TOOLS: Tool[] = ["fold", "crease", "freehand", "polygon", "rect", "circle"];
+const PRESETS = [
+  { name: "halves", counts: [1, 2, 3, 4, 5, 6], folds: halfFolds, PresetIcon: HalvesIcon },
+  { name: "petals", counts: [4, 5, 6, 8], folds: radialFolds, PresetIcon: PetalsIcon },
+] as const;
 
 type Props = {
   tool: Tool;
+  paper: PaperSize;
   polygonPoints: number;
   t: Translate;
   onSelect: (tool: Tool) => void;
-  onPreset: (sectors: number) => void;
+  onPreset: (steps: FoldStep[]) => void;
   onCommitPolygon: () => void;
   onCancelPolygon: () => void;
 };
 
 export default function ToolBar(props: Props): JSX.Element {
-  const { tool, polygonPoints, t } = props;
+  const { tool, paper, polygonPoints, t } = props;
   return (
     <div className="toolBar">
       <div className="tools" role="group" aria-label={t("tool.label")}>
@@ -33,18 +38,24 @@ export default function ToolBar(props: Props): JSX.Element {
           </button>
         ))}
       </div>
-      {tool === "fold" && (
-        <div className="options" role="group" aria-label={t("preset.label")}>
-          {PRESETS.map((sectors) => (
-            <button
-              key={sectors}
-              type="button"
-              className="preset"
-              onClick={() => props.onPreset(sectors)}
-            >
-              <PresetIcon sectors={sectors} />
-              {t(`preset.${sectors}` as MessageKey)}
-            </button>
+      {(tool === "fold" || tool === "crease") && (
+        <div className="options presets" role="group" aria-label={t("preset.label")}>
+          {PRESETS.map(({ name, counts, folds, PresetIcon }) => (
+            <div key={name} className="presetRow">
+              <span>{t(`preset.${name}`)}</span>
+              {counts.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className="preset"
+                  aria-label={t(`preset.${name}.n`, { n })}
+                  onClick={() => props.onPreset(folds(paper, n))}
+                >
+                  <PresetIcon n={n} />
+                  {n}
+                </button>
+              ))}
+            </div>
           ))}
         </div>
       )}

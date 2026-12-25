@@ -15,7 +15,7 @@ export default function StepList({ steps, skipped, t, onRemove }: Props): JSX.El
     <ol className="steps" aria-label={t("steps.label")}>
       {steps.map((step, index) => {
         const kind = step.type === "fold" ? "fold" : step.shape;
-        const name = t(`tool.${kind}`);
+        const name = t(kind === "fold" ? "step.fold" : `tool.${kind}`);
         const idle = skipped.some((skip) => skip.index === index);
         return (
           <li
