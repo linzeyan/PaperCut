@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <rect width="256" height="256" rx="58" fill="#dce6e1" />
+  <g transform="translate(128 128)">
+    <path fill="#c8202f" d="M-88-88H88V28L28 88H-88Z" />
+    <g fill="#dce6e1">
+      <path id="petal" d="M0-13C25-27 25-53 11-58 4-60 0-55 0-50 0-55-4-60-11-58-25-53-25-27 0-13Z" />
+      <use href="#petal" transform="rotate(90)" />
+      <use href="#petal" transform="rotate(180)" />
+      <use href="#petal" transform="rotate(270)" />
+      <path d="M-18-89A18 18 0 0 0 18-89ZM-89-18A18 18 0 0 1-89 18ZM-67-50-50-67-39-39ZM67-50 50-67 39-39ZM-67 50-50 67-39 39Z" />
+    </g>
+    <path fill="#ec8d8d" d="M88 28 28 88V28Z" />
+  </g>
+</svg>
