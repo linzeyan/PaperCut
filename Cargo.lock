@@ -55,7 +55,7 @@ dependencies = [
 
 [[package]]
 name = "geom-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clipper2-rust",
  "serde",
