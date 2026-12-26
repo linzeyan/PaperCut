@@ -255,6 +255,11 @@ footer select {
   cursor: crosshair;
 }
 
+body:has(.workspace:active) {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .workspace.fold {
   cursor: grab;
 }
